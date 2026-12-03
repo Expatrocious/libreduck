@@ -1,0 +1,36 @@
+{
+  "manifest_version": 2,
+  "name": "LibreDuck",
+  "version": "1.2.0",
+  "description": "Fire button, bangs resolved on your computer, a dark start page, and a page assistant that runs on a local AI model.",
+  "author": "Expatrocious",
+  "homepage_url": "https://github.com/Expatrocious/libreduck",
+  "browser_specific_settings": {
+    "gecko": { "id": "libreduck@local", "strict_min_version": "128.0" }
+  },
+  "icons": { "48": "icons/duck-48.png", "96": "icons/duck-96.png" },
+  "permissions": [
+    "tabs", "browsingData", "sessions", "search", "storage",
+    "declarativeNetRequest", "webRequest", "webRequestBlocking", "<all_urls>"
+  ],
+  "browser_action": {
+    "default_title": "Fire: close private windows and wipe browsing data",
+    "default_icon": "icons/fire.svg",
+    "default_popup": "fire.html",
+    "default_area": "navbar"
+  },
+  "chrome_url_overrides": { "newtab": "home.html" },
+  "sidebar_action": {
+    "default_title": "Ask LibreDuck",
+    "default_panel": "sidebar.html",
+    "default_icon": "icons/duck-48.png",
+    "open_at_install": false
+  },
+  "background": { "scripts": ["bangs.js", "background.js"] },
+  "commands": {
+    "_execute_sidebar_action": {
+      "suggested_key": { "default": "Ctrl+Shift+L" },
+      "description": "Ask about the open page"
+    }
+  }
+}

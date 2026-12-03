@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fire</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="fire">
+<h1><img src="icons/fire.svg" width="20" height="20" alt=""> Burn this session?</h1>
+<ul>
+  <li>Closes private windows</li>
+  <li>Clears cookies, cache, history, downloads, form data and site storage</li>
+</ul>
+<label><input type="checkbox" id="all" checked> Close all tabs too</label>
+<div class="row">
+  <button id="burn">Burn</button>
+  <button id="cancel" class="ghost">Cancel</button>
+</div>
+<p class="muted small">Saved passwords and bookmarks stay.</p>
+<p id="status" role="status"></p>
+<script src="fire.js"></script>
+</body>
+</html>
