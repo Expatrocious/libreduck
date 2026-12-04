@@ -1,0 +1,22 @@
+#!/bin/sh
+# LibreDuck: LibreWolf under its own name. Starts the browser so its window, dock entry and
+# process are all called "libreduck". Installed as ~/.local/bin/libreduck (and, after the admin
+# step, as /usr/local/bin/libreduck and /usr/local/bin/librewolf).
+export MOZ_APP_REMOTINGNAME=libreduck
+# If a browser started the old way (as "librewolf") is still open, hand the request to it instead
+# of starting a second copy on the same profile. It becomes "libreduck" after its next restart.
+if pgrep -x librewolf >/dev/null 2>&1 && ! pgrep -x libreduck >/dev/null 2>&1; then
+  unset MOZ_APP_REMOTINGNAME
+  exec /usr/lib/librewolf/librewolf "$@"
+fi
+# The program is started through a link named "libreduck" so the process carries that name.
+target="${HOME:-/nonexistent}/.local/share/librewolf-duck/run/libreduck"
+[ -x "$target" ] || target=/usr/local/lib/libreduck/libreduck
+[ -x "$target" ] || target=/usr/lib/librewolf/librewolf
+# Version and help text: show LibreDuck instead of LibreWolf
+case "${1:-}" in
+  -v|--version|-version|--full-version|-h|--help|-help)
+    "$target" "$@" 2>&1 | sed -e "s#$target#libreduck#g" -e 's/LibreWolf/LibreDuck/g' -e 's/librewolf/libreduck/g'
+    exit 0 ;;
+esac
+exec "$target" "$@"

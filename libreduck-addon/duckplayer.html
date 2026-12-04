@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Duck Player</title><link rel="icon" href="icons/libreduck.svg"><link rel="stylesheet" href="duckplayer.css"></head>
+<body>
+  <header>
+    <img src="icons/libreduck.svg" alt=""><span class="brand">Duck Player</span>
+    <span class="tag">No personalised ads · not added to your YouTube history</span>
+    <span class="spacer"></span>
+    <label>Open YouTube videos in Duck Player:
+      <select id="mode"><option value="always">Always</option><option value="ask">Ask</option><option value="never">Never</option></select>
+    </label>
+  </header>
+  <main>
+    <div class="frame"><iframe id="player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+    <div class="below">
+      <h1 id="title"></h1>
+      <div class="meta"><span id="author"></span><button id="yt">Watch on YouTube</button></div>
+    </div>
+  </main>
+  <script src="duckplayer-page.js"></script>
+</body></html>

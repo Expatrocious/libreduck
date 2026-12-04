@@ -1,0 +1,9 @@
+#libreduck-dp { position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); font-family: system-ui, sans-serif; }
+#libreduck-dp .ldp-card { background: #1f1e25; color: #fff; border-radius: 14px; padding: 24px 26px; max-width: 420px; box-shadow: 0 12px 40px rgba(0,0,0,.5); border-top: 5px solid #de5833; }
+#libreduck-dp .ldp-title { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+#libreduck-dp .ldp-text { font-size: 14px; color: #ccc; line-height: 1.45; margin-bottom: 14px; }
+#libreduck-dp .ldp-remember { font-size: 13px; color: #bbb; display: flex; gap: 6px; align-items: center; }
+#libreduck-dp .ldp-buttons { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+#libreduck-dp button { font: 600 14px system-ui, sans-serif; border-radius: 8px; padding: 9px 16px; cursor: pointer; border: 0; }
+#libreduck-dp .ldp-here { background: #3a3944; color: #fff; }
+#libreduck-dp .ldp-go { background: #de5833; color: #fff; }

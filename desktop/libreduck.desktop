@@ -1,0 +1,28 @@
+[Desktop Entry]
+Version=1.0
+Name=LibreDuck
+GenericName=Web Browser
+Comment=Private browsing, DuckDuckGo style
+Keywords=Internet;WWW;Browser;Web;DuckDuckGo;LibreWolf;Privacy;
+Exec=@LIBREDUCK@ %u
+Icon=libreduck
+Terminal=false
+X-MultipleArgs=false
+Type=Application
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;application/x-xpinstall;application/pdf;application/json;
+StartupNotify=true
+StartupWMClass=libreduck
+Categories=Network;WebBrowser;
+Actions=new-window;new-private-window;new-fire-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=@LIBREDUCK@ --new-window %u
+
+[Desktop Action new-private-window]
+Name=New Private Window
+Exec=@LIBREDUCK@ --private-window %u
+
+[Desktop Action new-fire-window]
+Name=New Fire Window
+Exec=@LIBREDUCK@ --new-window https://new-fire-window.libreduck.invalid/

@@ -1,0 +1,31 @@
+:root { color-scheme: light dark; --bg:#f6f6f8; --card:#fff; --fg:#1f1e25; --muted:#6f6e78; --line:#e2e2e8; --accent:#de5833; }
+@media (prefers-color-scheme: dark) { :root { --bg:#17161c; --card:#24232b; --fg:#f0f0f4; --muted:#a09fab; --line:#33323b; } }
+body.private { --bg:#1d1530; --card:#2a2040; --line:#3c2f58; --fg:#f2ecff; --muted:#b8a9d6; --accent:#8b3ff5; }
+html, body { margin:0; min-height:100%; background:var(--bg); color:var(--fg); font:14px system-ui, sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 12vh 20px 40px; }
+.logo { display:flex; flex-direction:column; align-items:center; gap:10px; margin-bottom:26px; }
+.logo img { width:88px; height:88px; }
+.logo span { font-size:30px; font-weight:800; letter-spacing:-.5px; }
+#search { display:flex; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:4px 6px 4px 20px; box-shadow:0 4px 18px rgba(0,0,0,.08); }
+#search:focus-within { border-color: var(--accent); }
+#q { flex:1; border:0; outline:0; background:transparent; color:var(--fg); font-size:17px; padding:10px 0; }
+#search button { border:0; background:var(--accent); color:#fff; width:42px; height:42px; border-radius:50%; cursor:pointer; display:grid; place-items:center; }
+.chips { display:flex; gap:8px; justify-content:center; margin:16px 0 34px; flex-wrap:wrap; }
+.chip { background:var(--card); border:1px solid var(--line); color:var(--fg); border-radius:999px; padding:7px 14px; font:inherit; text-decoration:none; cursor:pointer; }
+.chip:hover { border-color: var(--accent); }
+h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:18px 4px 10px; }
+.grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap:10px; }
+.tile { position:relative; display:flex; flex-direction:column; align-items:center; gap:8px; padding:14px 6px 10px; background:var(--card); border:1px solid var(--line); border-radius:14px; text-decoration:none; color:var(--fg); cursor:pointer; }
+.tile:hover { border-color: var(--accent); }
+.tile img, .tile .letter { width:36px; height:36px; border-radius:9px; }
+.tile .letter { display:grid; place-items:center; background:var(--accent); color:#fff; font-weight:700; font-size:18px; }
+.tile .name { font-size:12px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tile .x { position:absolute; top:3px; right:5px; border:0; background:none; color:var(--muted); font-size:15px; cursor:pointer; display:none; }
+.tile:hover .x { display:block; }
+.tile.add { color: var(--muted); border-style: dashed; justify-content:center; font-size:26px; }
+.hint { text-align:center; color:var(--muted); font-size:12px; margin-top:30px; }
+dialog { border:1px solid var(--line); border-radius:14px; background:var(--card); color:var(--fg); padding:20px; width:320px; }
+dialog input { display:block; width:100%; box-sizing:border-box; margin:8px 0; padding:8px 10px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
+dialog .row { display:flex; justify-content:flex-end; gap:8px; margin-top:10px; }
+dialog button { border:0; border-radius:8px; padding:7px 14px; cursor:pointer; background:var(--line); color:var(--fg); }
+dialog .primary { background:var(--accent); color:#fff; }

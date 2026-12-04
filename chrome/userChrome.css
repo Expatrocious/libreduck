@@ -1,0 +1,31 @@
+/* LibreDuck: bigger toolbar buttons (Fire Button, add-on icons, menu, back, reload)
+   and a matching address bar. Firefox's own size is 32 px; these are 40 px.
+   This file is linked into the LibreDuck profile from ~/.local/share/librewolf-duck/chrome/. */
+
+:root {
+  --toolbarbutton-padding-inner: 9px !important;
+  --toolbarbutton-padding-inner-narrow: 9px !important;
+  --toolbarbutton-padding-inner-touch: 9px !important;
+  --urlbar-height: 40px !important;
+}
+
+/* Icons 22 px instead of 16 px */
+toolbar .toolbarbutton-1 {
+  --toolbarbutton-icon-size: calc(2 * var(--toolbarbutton-padding-inner) + 22px) !important;
+}
+toolbar .toolbarbutton-1 > .toolbarbutton-badge-stack > .toolbarbutton-icon {
+  width: 22px !important;
+  height: 22px !important;
+}
+
+/* A little more space between the corner buttons so they are easier to hit */
+#nav-bar toolbarbutton.toolbarbutton-1 {
+  --toolbarbutton-padding-outer: 3px !important;
+}
+
+/* The downloads button builds its icon differently */
+#downloads-indicator-anchor,
+#downloads-indicator-icon {
+  width: 22px !important;
+  height: 22px !important;
+}

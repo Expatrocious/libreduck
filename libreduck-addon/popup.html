@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="popup.css"></head>
+<body>
+  <div class="head">
+    <img id="icon" src="icons/fire.svg" alt="">
+    <div>
+      <h1 id="title">Close tabs and clear data</h1>
+      <p id="sub" class="muted">Fireproof sites stay signed in.</p>
+    </div>
+  </div>
+
+  <div id="normal">
+    <label class="opt"><input type="radio" name="scope" value="tab"><span><b>This tab</b><br><small>Close it and clear this site's data and history</small></span></label>
+    <label class="opt"><input type="radio" name="scope" value="window"><span><b>This window</b><br><small>Close its tabs and clear data for the sites in it</small></span></label>
+    <label class="opt"><input type="radio" name="scope" value="everything" checked><span><b>Everything</b><br><small>Close all tabs, clear all history, cookies, cache and site data</small></span></label>
+
+    <div id="fp" class="fp" hidden>
+      <span id="fpText"></span>
+      <button id="fpBtn" class="link"></button>
+    </div>
+  </div>
+
+  <div id="fireWin" hidden>
+    <p class="note">This is a Fire Window. Burning it closes the window and erases everything it saved: cookies, logins, site data and its history. Your other windows are not touched.</p>
+  </div>
+
+  <div id="private" hidden>
+    <p class="note">Closes every private window and erases the whole private session: tabs, cookies, logins, history and cache. Your normal windows are not touched.</p>
+  </div>
+
+  <button id="burn" class="burn">Burn</button>
+  <button id="newFire" class="ghost">🔥 New Fire Window <small>Alt+Shift+N</small></button>
+  <div class="foot"><a href="#" id="manage">LibreDuck settings and Fireproof sites</a></div>
+  <script src="popup.js"></script>
+</body></html>

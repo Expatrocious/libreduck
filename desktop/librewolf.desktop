@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Name=LibreDuck
+Comment=Opens LibreDuck. Hidden so only LibreDuck shows in the app launcher.
+Exec=@LIBREDUCK@ %u
+Icon=libreduck
+Terminal=false
+Type=Application
+NoDisplay=true
+Categories=Network;WebBrowser;

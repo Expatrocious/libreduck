@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = librewolf
+
+[Action]
+Description = Applying LibreDuck branding and policies...
+When = PostTransaction
+Exec = /usr/local/lib/libreduck/after-update.sh

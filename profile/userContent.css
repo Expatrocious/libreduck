@@ -1,8 +1,0 @@
-@-moz-document url-prefix("about:"), url-prefix("chrome://") {
-  :root, body, html {
-    background: #0c1210 !important;
-    color: #ededed !important;
-    color-scheme: dark !important;
-  }
-  a { color: #7dffb3 !important; }
-}
