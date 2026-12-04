@@ -11,23 +11,29 @@ browser.webRequest.onBeforeRequest.addListener(
   ["blocking"]
 );
 
-// 2. Fire. Close private windows (and every other tab when asked), then wipe browsing data.
+// 2. Fire. Always close private windows. Wipe browsing data. Optionally close normal tabs too.
 // Saved passwords and bookmarks stay. Closing the browser never wipes anything; only this does.
 async function burn(options) {
   const closeAll = Boolean(options && options.closeAll);
+  const windows = await browser.windows.getAll({ windowTypes: ["normal"] });
+  const privateWindows = windows.filter((w) => w.incognito);
   let keep = null;
   if (closeAll) {
     // Leave one fresh tab in a normal window so the browser stays open.
-    const windows = await browser.windows.getAll({ windowTypes: ["normal"] });
     const home = windows.find((w) => !w.incognito && w.focused) || windows.find((w) => !w.incognito);
     keep = home
       ? (await browser.tabs.create({ windowId: home.id, active: true })).id
-      : (await browser.windows.create({})).tabs[0].id;
+      : (await browser.windows.create({ incognito: false })).tabs[0].id;
+    const doomed = (await browser.tabs.query({}))
+      .filter((tab) => tab.id !== keep && !tab.incognito)
+      .map((tab) => tab.id);
+    if (doomed.length) await browser.tabs.remove(doomed);
   }
-  const doomed = (await browser.tabs.query({}))
-    .filter((tab) => (closeAll ? tab.id !== keep : tab.incognito))
-    .map((tab) => tab.id);
-  if (doomed.length) await browser.tabs.remove(doomed);
+  // Remove the private windows themselves. Closing only their tabs leaves an empty
+  // private window open, which is what the fire button was doing on the work copy.
+  for (const win of privateWindows) {
+    try { await browser.windows.remove(win.id); } catch (e) {}
+  }
 
   await browser.browsingData.remove({ since: 0 }, {
     cache: true,
@@ -49,7 +55,7 @@ async function burn(options) {
   } catch (e) {
     // Older browsers can't forget closed tabs; the data itself is already gone.
   }
-  return { closedTabs: doomed.length };
+  return { closedTabs: closeAll ? "normal" : 0, closedPrivateWindows: privateWindows.length };
 }
 
 browser.runtime.onMessage.addListener((message) => {
