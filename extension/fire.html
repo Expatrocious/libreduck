@@ -8,10 +8,16 @@
 <body class="fire">
 <h1><img src="icons/fire.svg" width="20" height="20" alt=""> Burn this session?</h1>
 <ul>
-  <li>Closes private windows, including the one you are in</li>
-  <li>Clears cookies, cache, history, downloads, form data and site storage</li>
+  <li>Closes every private window, including the one you are in</li>
+  <li>Clears cookies, cache, history, downloads, form data and site storage for what you choose below</li>
 </ul>
-<label><input type="checkbox" id="all" checked> Close all tabs too</label>
+<label>Burn
+  <select id="scope">
+    <option value="tab">This tab</option>
+    <option value="window">This window</option>
+    <option value="everything" selected>Everything</option>
+  </select>
+</label>
 <div class="row">
   <button id="burn">Burn</button>
   <button id="cancel" class="ghost">Cancel</button>

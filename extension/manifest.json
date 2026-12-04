@@ -10,7 +10,7 @@
   },
   "icons": { "48": "icons/duck-48.png", "96": "icons/duck-96.png" },
   "permissions": [
-    "tabs", "browsingData", "sessions", "search", "storage",
+    "tabs", "browsingData", "sessions", "search", "storage", "cookies", "history", "clipboardWrite",
     "declarativeNetRequest", "webRequest", "webRequestBlocking", "<all_urls>"
   ],
   "browser_action": {
@@ -26,7 +26,21 @@
     "default_icon": "icons/duck-48.png",
     "open_at_install": false
   },
-  "background": { "scripts": ["bangs.js", "background.js"] },
+  "background": { "scripts": ["bangs.js", "util.js", "linkprotect.js", "duckplayer.js", "background.js"] },
+  "content_scripts": [
+    {
+      "matches": ["*://www.youtube.com/*", "*://m.youtube.com/*"],
+      "js": ["yt-prompt.js"],
+      "css": ["yt-prompt.css"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["amp.js"],
+      "run_at": "document_end"
+    }
+  ],
+  "web_accessible_resources": ["duckplayer.html"],
   "commands": {
     "_execute_sidebar_action": {
       "suggested_key": { "default": "Ctrl+Shift+L" },

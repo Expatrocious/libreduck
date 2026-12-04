@@ -7,7 +7,7 @@ $("burn").addEventListener("click", async () => {
   $("burn").disabled = true;
   $("status").textContent = "Burning…";
   try {
-    const result = await browser.runtime.sendMessage({ fire: { closeAll: $("all").checked } });
+    const result = await browser.runtime.sendMessage({ fire: { scope: $("scope").value, closeAll: $("scope").value === "everything" } });
     const closed = result && result.closedTabs ? result.closedTabs : 0;
     $("status").textContent = "Done." + (closed ? ` Closed ${closed} tab${closed === 1 ? "" : "s"}.` : "");
     document.body.dataset.state = "done";

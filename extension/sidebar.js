@@ -130,9 +130,26 @@ async function runAsk(target, question) {
   }
 }
 
+$("engine").addEventListener("change", () => {
+  const claude = $("engine").value === "claude";
+  $("claude-note").hidden = !claude;
+  $("model").closest("footer") && ($("model").hidden = claude);
+  browser.storage.local.set({ engine: $("engine").value });
+});
 $("ask").addEventListener("click", async () => {
   const tab = await activeTab();
-  if (tab) runAsk(tab.id, $("question").value);
+  if (!tab) return;
+  if ($("engine").value === "claude") {
+    const text = await browser.tabs.executeScript(tab.id, { code: `(${grabPage})()` }).then((r) => r && r[0]).catch(() => null);
+    const page = (text && text.text || "").slice(0, 12000);
+    const prompt = ($("question").value.trim() || "Summarize this page and list anything worth acting on.") +
+      "\n\nPage: " + (tab.title || "") + "\n" + (tab.url || "") + "\n\n" + page;
+    await navigator.clipboard.writeText(prompt).catch(() => {});
+    await browser.windows.create({ url: "https://claude.ai/new", type: "popup", width: 440, height: 820 });
+    $("out").textContent = "Claude is open in a side window. The page text is on your clipboard. Paste it there.";
+    return;
+  }
+  runAsk(tab.id, $("question").value);
 });
 $("question").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) $("ask").click();
@@ -149,3 +166,9 @@ browser.tabs.onUpdated.addListener((id, info) => {
 
 showPage();
 loadModels();
+browser.storage.local.get("engine").then((saved) => {
+  if (saved.engine === "claude") {
+    $("engine").value = "claude";
+    $("engine").dispatchEvent(new Event("change"));
+  }
+});

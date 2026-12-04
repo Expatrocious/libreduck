@@ -12,7 +12,12 @@
 <button id="ask">Ask</button>
 <div id="out" aria-live="polite"></div>
 <footer>
-  <label class="muted small" for="model">AI model on this computer</label>
+  <label class="muted small" for="engine">Where to ask</label>
+<select id="engine">
+  <option value="local">Local model on this computer</option>
+  <option value="claude">Claude sidebar (your Claude account)</option>
+</select>
+<p id="claude-note" class="muted small" hidden>Claude runs in a side window on claude.ai. The page text is copied so you can paste it there. It leaves this computer. The local model does not.</p>
   <select id="model"></select>
   <p class="muted small">The page text goes to the model on this computer (127.0.0.1) and nowhere else.</p>
   <div id="cloud" hidden>

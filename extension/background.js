@@ -14,12 +14,12 @@ browser.webRequest.onBeforeRequest.addListener(
 // 2. Fire. Always close private windows. Wipe browsing data. Optionally close normal tabs too.
 // Saved passwords and bookmarks stay. Closing the browser never wipes anything; only this does.
 async function burn(options) {
-  const closeAll = Boolean(options && options.closeAll);
-  const windows = await browser.windows.getAll({ windowTypes: ["normal"] });
+  const scope = (options && options.scope) || (options && options.closeAll === false ? "window" : "everything");
+  const windows = await browser.windows.getAll({ windowTypes: ["normal"], populate: true });
   const privateWindows = windows.filter((w) => w.incognito);
+  const current = windows.find((w) => w.focused) || windows.find((w) => !w.incognito);
   let keep = null;
-  if (closeAll) {
-    // Leave one fresh tab in a normal window so the browser stays open.
+  if (scope === "everything") {
     const home = windows.find((w) => !w.incognito && w.focused) || windows.find((w) => !w.incognito);
     keep = home
       ? (await browser.tabs.create({ windowId: home.id, active: true })).id
@@ -28,23 +28,29 @@ async function burn(options) {
       .filter((tab) => tab.id !== keep && !tab.incognito)
       .map((tab) => tab.id);
     if (doomed.length) await browser.tabs.remove(doomed);
+  } else if (current && !current.incognito) {
+    const tabs = scope === "tab"
+      ? (current.tabs || []).filter((t) => t.active)
+      : (current.tabs || []).filter((t) => !t.pinned);
+    const ids = tabs.map((t) => t.id);
+    if (ids.length) await browser.tabs.remove(ids);
   }
-  // Remove the private windows themselves. Closing only their tabs leaves an empty
-  // private window open, which is what the fire button was doing on the work copy.
   for (const win of privateWindows) {
     try { await browser.windows.remove(win.id); } catch (e) {}
   }
 
-  await browser.browsingData.remove({ since: 0 }, {
-    cache: true,
-    cookies: true,
-    downloads: true,
-    formData: true,
-    history: true,
-    indexedDB: true,
-    localStorage: true,
-    serviceWorkers: true
-  });
+  if (scope === "everything") {
+    await browser.browsingData.remove({ since: 0 }, {
+      cache: true,
+      cookies: true,
+      downloads: true,
+      formData: true,
+      history: true,
+      indexedDB: true,
+      localStorage: true,
+      serviceWorkers: true
+    });
+  }
 
   // The "recently closed" list would still name the burned tabs.
   try {
@@ -55,7 +61,7 @@ async function burn(options) {
   } catch (e) {
     // Older browsers can't forget closed tabs; the data itself is already gone.
   }
-  return { closedTabs: closeAll ? "normal" : 0, closedPrivateWindows: privateWindows.length };
+  return { closedPrivateWindows: privateWindows.length, scope };
 }
 
 browser.runtime.onMessage.addListener((message) => {
