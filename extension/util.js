@@ -20,6 +20,17 @@ function hostOf(url) {
   }
 }
 
+// Host with non-default port (matches Firefox's principal.hostPort for localStorage/IndexedDB cleanup).
+function hostPortOf(url) {
+  try {
+    const u = new URL(url);
+    if (!/^https?:$/.test(u.protocol)) return null;
+    return u.host.replace(/^www\./, "");
+  } catch (e) {
+    return null;
+  }
+}
+
 // Rough registrable domain (eTLD+1): mail.google.com -> google.com, www.bbc.co.uk -> bbc.co.uk
 function siteOf(host) {
   if (!host) return null;

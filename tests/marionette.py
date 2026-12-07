@@ -62,14 +62,28 @@ class Marionette:
     def chrome(self, script, *args, timeout=60):
         """Run a script in the browser's own (chrome) context. A returned promise is awaited."""
         self.use("chrome")
-        return self.cmd("WebDriver:ExecuteScript", {"script": script, "args": list(args),
-                                                     "scriptTimeout": timeout * 1000}).get("value")
+        try:
+            return self.cmd("WebDriver:ExecuteScript", {"script": script, "args": list(args),
+                                                         "scriptTimeout": timeout * 1000}).get("value")
+        except MarionetteError as e:
+            if "no such window" not in str(e):
+                raise
+            self.resync()
+            self.use("chrome")
+            return self.cmd("WebDriver:ExecuteScript", {"script": script, "args": list(args),
+                                                         "scriptTimeout": timeout * 1000}).get("value")
 
     def content(self, script, *args, timeout=60):
         """Run a script in the current tab's page."""
         self.use("content")
         return self.cmd("WebDriver:ExecuteScript", {"script": script, "args": list(args),
                                                      "scriptTimeout": timeout * 1000}).get("value")
+
+    def resync(self):
+        handles = self.cmd("WebDriver:GetWindowHandles")
+        if handles:
+            self.cmd("WebDriver:SwitchToWindow", {"handle": handles[0], "focus": True})
+        return handles
 
     def new_tab(self, url):
         self.use("content")

@@ -1,0 +1,9 @@
+html, body { margin:0; height:100%; overflow:hidden; background:#1c1b22; font: 600 22px system-ui, sans-serif; color:#fff; }
+.flames { position:fixed; inset:0; }
+.flame { position:absolute; bottom:-120px; width:var(--s); height:calc(var(--s) * 1.6); border-radius:50% 50% 45% 45% / 60% 60% 40% 40%;
+  background: radial-gradient(ellipse at 50% 75%, #fff3b0 0%, #ffc23a 25%, #ff7a1a 55%, rgba(230,50,20,.0) 75%);
+  filter: blur(6px); opacity:.95; animation: rise var(--d) ease-in forwards; animation-delay: var(--delay); }
+body.private .flame { background: radial-gradient(ellipse at 50% 75%, #f6e6ff 0%, #d29bff 25%, #9b4dff 55%, rgba(110,30,220,0) 75%); }
+@keyframes rise { 0% { transform: translateY(0) scale(.6); } 60% { opacity:1; } 100% { transform: translateY(-120vh) scale(1.4); opacity:0; } }
+.msg { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; opacity:0; transition: opacity .4s; text-shadow:0 2px 12px #000; }
+.msg.show { opacity:1; }

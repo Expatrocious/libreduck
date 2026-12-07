@@ -110,13 +110,26 @@ def write_distribution(librewolf, out):
     every = settings.get("*")
     if isinstance(every, dict) and isinstance(every.get("blocked_install_message"), str):
         every["blocked_install_message"] = every["blocked_install_message"].replace("LibreWolf", "LibreDuck")
-    # The fire button closes private windows, so LibreDuck's add-on runs in them too.
-    settings["libreduck@local"] = {"installation_mode": "allowed", "private_browsing": True}
+    # The fire button closes private windows and runs a purple button inside them, so allow private browsing.
+    settings["libreduck@local"] = {
+        "installation_mode": "allowed",
+        "private_browsing": True,
+        "default_area": "navbar",
+    }
+    # DuckDuckGo Privacy Essentials: Email Protection (@duck.com), Privacy Dashboard, tracker blocking.
+    settings["jid1-ZAdIEUB7XOzOJw@jetpack"] = {
+        "install_url": "https://addons.mozilla.org/firefox/downloads/latest/jid1-ZAdIEUB7XOzOJw@jetpack/latest.xpi",
+        "installation_mode": "normal_installed",
+        "private_browsing": True,
+        "default_area": "navbar",
+    }
+    policies.setdefault("AIControls", {})["SidebarChatbot"] = {"Value": "available"}
+    policies.setdefault("FirefoxHome", {})["TopSites"] = True
     # Help > LibreDuck issues go to LibreDuck, not to LibreWolf's tracker.
     policies["SupportMenu"] = {"Title": "LibreDuck on GitHub", "URL": REPO + "/issues", "AccessKey": "L"}
     (dist / "policies.json").write_text(json.dumps(data, indent=2) + "\n")
     (dist / "distribution.ini").write_text(
-        "[Global]\nid=libreduck\nversion=1.2\nabout=LibreDuck\n\n"
+        "[Global]\nid=libreduck\nversion=2.2\nabout=LibreDuck\n\n"
         "[Preferences]\napp.distributor=\"LibreDuck\"\napp.distributor.channel=libreduck\n"
         "app.partner.libreduck=libreduck\n")
 

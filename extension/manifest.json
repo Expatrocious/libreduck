@@ -1,50 +1,115 @@
 {
   "manifest_version": 2,
   "name": "LibreDuck",
-  "version": "1.2.0",
-  "description": "Fire button, bangs resolved on your computer, a dark start page, and a page assistant that runs on a local AI model.",
+  "version": "2.2.0",
+  "description": "DuckDuckGo-style privacy with local bangs, Fire Button & Fireproof sites, Fire Windows, Duck Player, link protection, and a local AI page assistant.",
   "author": "Expatrocious",
   "homepage_url": "https://github.com/Expatrocious/libreduck",
   "browser_specific_settings": {
-    "gecko": { "id": "libreduck@local", "strict_min_version": "128.0" }
+    "gecko": {
+      "id": "libreduck@local",
+      "strict_min_version": "128.0"
+    }
   },
-  "icons": { "48": "icons/duck-48.png", "96": "icons/duck-96.png" },
+  "incognito": "spanning",
   "permissions": [
-    "tabs", "browsingData", "sessions", "search", "storage", "cookies", "history", "clipboardWrite",
-    "declarativeNetRequest", "webRequest", "webRequestBlocking", "<all_urls>"
+    "browsingData",
+    "tabs",
+    "cookies",
+    "history",
+    "sessions",
+    "storage",
+    "topSites",
+    "contextualIdentities",
+    "webRequest",
+    "webRequestBlocking",
+    "declarativeNetRequest",
+    "<all_urls>",
+    "search",
+    "clipboardWrite"
   ],
+  "background": {
+    "scripts": [
+      "bangs.js",
+      "util.js",
+      "fire.js",
+      "firewindow.js",
+      "duckplayer.js",
+      "linkprotect.js",
+      "background.js"
+    ]
+  },
   "browser_action": {
-    "default_title": "Fire: close private windows and wipe browsing data",
     "default_icon": "icons/fire.svg",
-    "default_popup": "fire.html",
+    "default_title": "Fire Button (Alt+Shift+F)",
+    "default_popup": "popup.html",
     "default_area": "navbar"
   },
-  "chrome_url_overrides": { "newtab": "home.html" },
+  "commands": {
+    "_execute_browser_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      },
+      "description": "Open the Fire Button"
+    },
+    "new-fire-window": {
+      "suggested_key": {
+        "default": "Alt+Shift+N"
+      },
+      "description": "Open a new Fire Window"
+    },
+    "_execute_sidebar_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+L"
+      },
+      "description": "Ask LibreDuck about the open page"
+    }
+  },
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "chrome_settings_overrides": {
+    "homepage": "newtab.html"
+  },
   "sidebar_action": {
     "default_title": "Ask LibreDuck",
     "default_panel": "sidebar.html",
-    "default_icon": "icons/duck-48.png",
+    "default_icon": "icons/libreduck.svg",
     "open_at_install": false
   },
-  "background": { "scripts": ["bangs.js", "util.js", "linkprotect.js", "duckplayer.js", "background.js"] },
   "content_scripts": [
     {
-      "matches": ["*://www.youtube.com/*", "*://m.youtube.com/*"],
-      "js": ["yt-prompt.js"],
-      "css": ["yt-prompt.css"],
+      "matches": [
+        "*://www.youtube.com/*",
+        "*://m.youtube.com/*"
+      ],
+      "js": [
+        "yt-prompt.js"
+      ],
+      "css": [
+        "yt-prompt.css"
+      ],
       "run_at": "document_start"
     },
     {
-      "matches": ["<all_urls>"],
-      "js": ["amp.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "amp.js"
+      ],
       "run_at": "document_end"
     }
   ],
-  "web_accessible_resources": ["duckplayer.html"],
-  "commands": {
-    "_execute_sidebar_action": {
-      "suggested_key": { "default": "Ctrl+Shift+L" },
-      "description": "Ask about the open page"
-    }
+  "web_accessible_resources": [
+    "duckplayer.html"
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "icons": {
+    "48": "icons/libreduck.svg",
+    "96": "icons/libreduck.svg"
   }
 }

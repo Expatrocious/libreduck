@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>LibreDuck settings</title><link rel="icon" href="icons/libreduck.svg">
+<style>
+:root { color-scheme: light dark; --line: color-mix(in srgb, CanvasText 15%, transparent); }
+body { font: 14px/1.5 system-ui, sans-serif; max-width: 680px; margin: 40px auto; padding: 0 20px; }
+header { display:flex; align-items:center; gap:12px; } header img { width:48px; }
+h1 { font-size: 24px; margin: 0; } h2 { font-size: 17px; margin: 32px 0 6px; } .muted { color: GrayText; }
+.row { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:12px 14px; border:1px solid var(--line); border-radius:10px; margin-bottom:8px; }
+.row small { display:block; color: GrayText; }
+ul { list-style:none; padding:0; } li { display:flex; justify-content:space-between; padding:10px 12px; border:1px solid var(--line); border-radius:8px; margin-bottom:6px; }
+button { cursor:pointer; } form { display:flex; gap:8px; margin:12px 0; } form input { flex:1; padding:6px 8px; }
+kbd { border:1px solid var(--line); border-radius:4px; padding:0 5px; font-size:12px; }
+</style></head>
+<body>
+  <header><img src="icons/libreduck.svg" alt=""><div><h1>LibreDuck settings</h1><div class="muted">DuckDuckGo-style privacy, on your terms.</div></div></header>
+
+  <h2>Data clearing</h2>
+  <label class="row"><span><b>Clear data every time LibreDuck starts</b><small>Like DuckDuckGo's "clear data on quit". Closes tabs and burns everything except Fireproof sites. Off by default.</small></span><input type="checkbox" id="clearOnStart"></label>
+
+  <h2>Duck Player</h2>
+  <label class="row"><span><b>Open YouTube videos in Duck Player</b><small>A private player with no personalised ads, and what you watch stays out of your recommendations.</small></span>
+    <select id="duckPlayer"><option value="ask">Ask every time</option><option value="always">Always</option><option value="never">Never</option></select></label>
+
+  <h2>Link protection</h2>
+  <label class="row"><span><b>AMP link protection</b><small>Opens the publisher's own page instead of Google's AMP copy.</small></span><input type="checkbox" id="ampProtection"></label>
+  <label class="row"><span><b>Remove tracking parameters</b><small>Strips utm_, fbclid, gclid and similar tags from links you open.</small></span><input type="checkbox" id="stripTracking"></label>
+
+  <h2>🔥 Fireproof sites</h2>
+  <p class="muted">The Fire Button keeps cookies and site data for these sites, so you stay signed in. Their history is still cleared. Private windows and Fire Windows ignore this list.</p>
+  <form id="add"><input id="site" placeholder="example.com"><button>Fireproof</button></form>
+  <ul id="list"></ul>
+  <p class="muted" id="empty">No Fireproof sites yet. Open a site, click the Fire Button and choose "Fireproof this site".</p>
+
+  <h2>Shortcuts</h2>
+  <p><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> Fire Button &nbsp; <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> New Fire Window &nbsp; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> Ask LibreDuck (local AI) &nbsp; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>X</kbd> AI chatbot sidebar</p>
+  <script src="options.js"></script>
+</body></html>

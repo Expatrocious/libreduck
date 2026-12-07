@@ -123,11 +123,15 @@ Categories=Network;WebBrowser;
 StartupNotify=true
 StartupWMClass=LibreDuck
 MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
-Actions=new-window;new-private-window;
+Actions=new-window;new-fire-window;new-private-window;
 
 [Desktop Action new-window]
 Name=New Window
 Exec="$BIN" --new-window %u
+
+[Desktop Action new-fire-window]
+Name=New Fire Window
+Exec="$BIN" https://new-fire-window.libreduck.invalid/
 
 [Desktop Action new-private-window]
 Name=New Private Window

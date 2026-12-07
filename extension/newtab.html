@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>New Tab</title><link rel="icon" href="icons/libreduck.svg"><link rel="stylesheet" href="newtab.css"></head>
+<body>
+  <main>
+    <div class="logo"><img src="icons/libreduck.svg" alt=""><span>LibreDuck</span></div>
+    <form id="search" role="search">
+      <input id="q" name="q" type="search" placeholder="Search privately with DuckDuckGo" autocomplete="off" autofocus>
+      <button type="submit" title="Search">
+        <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>
+      </button>
+    </form>
+    <div class="chips">
+      <a href="https://duck.ai/" class="chip">💬 Duck.ai</a>
+      <a href="https://duckduckgo.com/email/" class="chip">✉️ Email Protection</a>
+      <button id="fireWindow" class="chip">🔥 New Fire Window</button>
+    </div>
+    <section>
+      <h2 id="favTitle">Favorites</h2>
+      <div id="favorites" class="grid"></div>
+    </section>
+    <section id="recentWrap" hidden>
+      <h2>Frequently visited</h2>
+      <div id="recent" class="grid"></div>
+    </section>
+    <p class="hint" id="hint"></p>
+  </main>
+  <dialog id="addDialog">
+    <form method="dialog" id="addForm">
+      <h3>Add a favorite</h3>
+      <input id="addUrl" placeholder="https://example.com" required>
+      <input id="addName" placeholder="Name (optional)">
+      <div class="row"><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary">Add</button></div>
+    </form>
+  </dialog>
+  <script src="bangs.js"></script>
+  <script src="newtab.js"></script>
+</body></html>

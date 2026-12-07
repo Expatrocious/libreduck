@@ -1,21 +1,28 @@
-/* LibreDuck: dark browser UI. Written by install.sh (re-running it rewrites this file). */
+/* LibreDuck: neutral dark UI + bigger 40 px toolbar buttons (22 px icons).
+   Written by install.sh (re-running it rewrites this file). */
 :root {
   color-scheme: dark !important;
-  --ld-bg: #0c1210;
-  --ld-bar: #121a16;
+  --ld-bg: #17161c;
+  --ld-bar: #1f1e26;
+  --ld-card: #24232b;
   --ld-line: rgba(255, 255, 255, 0.14);
-  --ld-text: #ededed;
-  --ld-accent: #7dffb3;
-  --toolbar-bgcolor: #121a16 !important;
-  --toolbar-color: #ededed !important;
-  --toolbar-field-background-color: #1a2420 !important;
-  --toolbar-field-color: #ededed !important;
+  --ld-text: #f0f0f4;
+  --ld-accent: #de5833;
+  --toolbar-bgcolor: #1f1e26 !important;
+  --toolbar-color: #f0f0f4 !important;
+  --toolbar-field-background-color: #24232b !important;
+  --toolbar-field-color: #f0f0f4 !important;
   --toolbar-field-border-color: rgba(255, 255, 255, 0.16) !important;
-  --tabpanel-background-color: #0c1210 !important;
-  --lwt-accent-color: #7dffb3 !important;
-  background-color: #0c1210 !important;
-  color: #ededed !important;
+  --tabpanel-background-color: #17161c !important;
+  --lwt-accent-color: #de5833 !important;
+  --toolbarbutton-padding-inner: 9px !important;
+  --toolbarbutton-padding-inner-narrow: 9px !important;
+  --toolbarbutton-padding-inner-touch: 9px !important;
+  --urlbar-height: 40px !important;
+  background-color: #17161c !important;
+  color: #f0f0f4 !important;
 }
+
 #navigator-toolbox,
 #nav-bar,
 #TabsToolbar,
@@ -23,38 +30,64 @@
 #titlebar,
 #toolbar-menubar,
 .browser-toolbar {
-  background: #121a16 !important;
-  color: #ededed !important;
+  background: #1f1e26 !important;
+  color: #f0f0f4 !important;
   border-color: var(--ld-line) !important;
 }
+
 .tabbrowser-tab {
   border-radius: 12px !important;
-  color: #ededed !important;
+  color: #f0f0f4 !important;
 }
+
 .tabbrowser-tab[selected="true"] .tab-background {
-  background: #1c2b24 !important;
+  background: #2b2a35 !important;
   border: 1px solid var(--ld-line) !important;
 }
+
 #urlbar,
 #searchbar {
   border-radius: 14px !important;
-  background: #1a2420 !important;
-  color: #ededed !important;
+  background: #24232b !important;
+  color: #f0f0f4 !important;
   border: 1px solid var(--ld-line) !important;
 }
+
 #urlbar-input,
 #urlbar-scheme,
 .searchbar-textbox {
-  color: #ededed !important;
+  color: #f0f0f4 !important;
 }
+
 #identity-box,
 #tracking-protection-icon-container,
 .toolbarbutton-1 {
-  color: #ededed !important;
+  color: #f0f0f4 !important;
 }
+
+/* Bigger toolbar icons: 22 px instead of 16 px */
+toolbar .toolbarbutton-1 {
+  --toolbarbutton-icon-size: calc(2 * var(--toolbarbutton-padding-inner) + 22px) !important;
+}
+
+toolbar .toolbarbutton-1 > .toolbarbutton-badge-stack > .toolbarbutton-icon {
+  width: 22px !important;
+  height: 22px !important;
+}
+
+#nav-bar toolbarbutton.toolbarbutton-1 {
+  --toolbarbutton-padding-outer: 3px !important;
+}
+
+#downloads-indicator-anchor,
+#downloads-indicator-icon {
+  width: 22px !important;
+  height: 22px !important;
+}
+
 menupopup,
 panel,
 #appMenu-popup {
-  background: #141c18 !important;
-  color: #ededed !important;
+  background: #24232b !important;
+  color: #f0f0f4 !important;
 }

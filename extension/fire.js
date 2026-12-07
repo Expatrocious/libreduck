@@ -1,21 +1,199 @@
-// The fire button's confirm panel. The work happens in background.js (burn).
-const $ = (id) => document.getElementById(id);
+"use strict";
+// Fire Button: close tabs and burn browsing data. Normal and private windows never touch each other's data.
 
-$("cancel").addEventListener("click", () => window.close());
+async function getFireproof() {
+  const { fireproof = [] } = await browser.storage.local.get("fireproof");
+  return fireproof;
+}
 
-$("burn").addEventListener("click", async () => {
-  $("burn").disabled = true;
-  $("status").textContent = "Burning…";
-  try {
-    const result = await browser.runtime.sendMessage({ fire: { scope: $("scope").value, closeAll: $("scope").value === "everything" } });
-    const closed = result && result.closedTabs ? result.closedTabs : 0;
-    $("status").textContent = "Done." + (closed ? ` Closed ${closed} tab${closed === 1 ? "" : "s"}.` : "");
-    document.body.dataset.state = "done";
-    // Close the toolbar popup. When this page is open in a tab, leave the tab alone.
-    if (!(await browser.tabs.getCurrent())) setTimeout(() => window.close(), 900);
-  } catch (e) {
-    $("status").textContent = "Something went wrong: " + (e && e.message ? e.message : e);
-    document.body.dataset.state = "error";
-    $("burn").disabled = false;
+function isFireproof(host, fireproof) {
+  if (!host) return false;
+  host = host.replace(/^\./, "").replace(/:\d+$/, "").replace(/^www\./, "");
+  return fireproof.some((fp) => host === fp || host.endsWith("." + fp));
+}
+
+async function normalStoreIds() {
+  const stores = await browser.cookies.getAllCookieStores();
+  const ids = stores.map((s) => s.id).filter((id) => id !== PRIVATE_STORE);
+  if (!ids.includes("firefox-default")) ids.push("firefox-default");
+  return ids;
+}
+
+async function allCookies(storeId) {
+  return (
+    (await safely("cookies.getAll", () =>
+      browser.cookies.getAll({ storeId, firstPartyDomain: null, partitionKey: {} })
+    )) || []
+  );
+}
+
+function removeCookie(c) {
+  const domain = c.domain.replace(/^\./, "");
+  const details = {
+    url: (c.secure ? "https://" : "http://") + domain + c.path,
+    name: c.name,
+    storeId: c.storeId,
+  };
+  if (c.firstPartyDomain !== undefined) details.firstPartyDomain = c.firstPartyDomain;
+  if (c.partitionKey !== undefined) details.partitionKey = c.partitionKey;
+  return safely("cookies.remove", () => browser.cookies.remove(details));
+}
+
+// Remove cookies in normal stores. matchHost(host) decides which go.
+async function removeNormalCookies(matchHost) {
+  for (const storeId of await normalStoreIds()) {
+    const cookies = await allCookies(storeId);
+    await Promise.all(cookies.filter((c) => matchHost(c.domain.replace(/^\./, ""))).map(removeCookie));
   }
-});
+}
+
+// Remove site storage (localStorage, IndexedDB, service workers) for a list of hosts.
+async function removeStorageForHosts(hosts) {
+  if (!hosts.length) return;
+  const expanded = new Set();
+  for (const h of hosts) {
+    expanded.add(h);
+    const bare = h.replace(/:\d+$/, "");
+    expanded.add(bare);
+    if (bare !== "localhost" && !/^\d+(\.\d+){3}$/.test(bare) && !bare.includes(":")) expanded.add("www." + h);
+  }
+  const hostnames = [...expanded];
+  for (const type of ["localStorage", "indexedDB", "serviceWorkers", "cookies"]) {
+    await safely("storage " + type, () => browser.browsingData.remove({ hostnames }, { [type]: true }));
+  }
+}
+
+async function removeHistoryForHosts(hosts) {
+  if (!hosts.length) return;
+  const items = await browser.history.search({ text: "", startTime: 0, maxResults: 1000000 });
+  const wanted = new Set(hosts.map(siteOf));
+  await Promise.all(
+    items
+      .filter((i) => wanted.has(siteOf(hostOf(i.url))))
+      .map((i) => safely("history.deleteUrl", () => browser.history.deleteUrl({ url: i.url })))
+  );
+}
+
+async function forgetClosed(privateOnly) {
+  const closed = (await safely("sessions", () => browser.sessions.getRecentlyClosed())) || [];
+  for (const s of closed) {
+    if (s.tab && !!s.tab.incognito === privateOnly) {
+      await safely("forgetClosedTab", () => browser.sessions.forgetClosedTab(s.tab.windowId, s.tab.sessionId));
+    } else if (s.window && !!s.window.incognito === privateOnly) {
+      await safely("forgetClosedWindow", () => browser.sessions.forgetClosedWindow(s.window.sessionId));
+    }
+  }
+}
+
+async function openBurnTab(windowId) {
+  return browser.tabs.create({ windowId, url: browser.runtime.getURL("burn.html"), active: true });
+}
+
+// ---------- normal-window fire ----------
+async function burnNormal(scope, windowId) {
+  const fireproof = await getFireproof();
+  const win = await browser.windows.get(windowId, { populate: true });
+  const everyWin = await browser.windows.getAll({ populate: true });
+  const allWins = everyWin.filter((w) => !w.incognito);
+  const privateWins = everyWin.filter((w) => w.incognito);
+
+  let tabsToClose;
+  if (scope === "tab") tabsToClose = win.tabs.filter((t) => t.active);
+  else if (scope === "window") tabsToClose = win.tabs.filter((t) => !t.pinned);
+  else tabsToClose = allWins.flatMap((w) => w.tabs.filter((t) => !t.pinned));
+
+  const tabHosts = [...new Set(tabsToClose.map((t) => hostOf(t.url)).filter(Boolean))];
+  const tabHostPorts = [...new Set(tabsToClose.map((t) => hostPortOf(t.url)).filter(Boolean))];
+
+  // Keep the window alive and show the fire animation.
+  const burnTab = await openBurnTab(windowId);
+
+  // Close tabs (and other normal windows + all private windows for "everything").
+  if (scope === "everything") {
+    for (const w of allWins) {
+      if (w.id !== windowId && !w.tabs.some((t) => t.pinned)) {
+        await safely("windows.remove", () => browser.windows.remove(w.id));
+      }
+    }
+    for (const pw of privateWins) {
+      await safely("close private window", () => browser.windows.remove(pw.id));
+    }
+  }
+  await safely("tabs.remove", () => browser.tabs.remove(tabsToClose.map((t) => t.id).filter((id) => id !== burnTab.id)));
+
+  if (scope === "everything") {
+    // Gather existing cookie hosts BEFORE deleting cookies, in case Fireproof sites need per-host storage cleanup.
+    const cookieHosts = new Set(tabHostPorts);
+    if (fireproof.length > 0) {
+      for (const storeId of await normalStoreIds()) {
+        for (const c of await allCookies(storeId)) cookieHosts.add(c.domain.replace(/^\./, ""));
+      }
+    }
+    // History, downloads, form data and cache: everything.
+    for (const type of ["history", "downloads", "formData", "cache"]) {
+      await safely(type, () => browser.browsingData.remove({}, { [type]: true }));
+    }
+    // Cookies: everything except Fireproof sites.
+    await removeNormalCookies((host) => !isFireproof(host, fireproof));
+    // Site storage.
+    if (fireproof.length === 0) {
+      for (const storeId of await normalStoreIds()) {
+        for (const type of ["localStorage", "indexedDB", "serviceWorkers"]) {
+          const ok = await safely(type, () =>
+            browser.browsingData.remove({ cookieStoreId: storeId }, { [type]: true }).then(() => true)
+          );
+          if (!ok) await safely(type + " (unscoped)", () => browser.browsingData.remove({}, { [type]: true }));
+        }
+      }
+    } else {
+      // History hosts are handled by the caller (gathered before history was cleared).
+      await removeStorageForHosts([...cookieHosts].filter((h) => !isFireproof(h, fireproof)));
+    }
+  } else {
+    // Tab or window: clear data only for the sites that were open there.
+    const targets = tabHostPorts.filter((h) => !isFireproof(h, fireproof));
+    const targetSites = new Set(tabHosts.filter((h) => !isFireproof(h, fireproof)).map(siteOf));
+    await removeNormalCookies((host) => targetSites.has(siteOf(host)) && !isFireproof(host, fireproof));
+    await removeStorageForHosts(targets);
+    await removeHistoryForHosts(tabHosts);
+  }
+
+  await forgetClosed(false);
+  if (scope === "everything") await forgetClosed(true);
+  return { burnTabId: burnTab.id, closedPrivateWindows: scope === "everything" ? privateWins.length : 0 };
+}
+
+// Collect host[:port] entries from history before an "everything" burn when Fireproof sites exist.
+async function historyHosts() {
+  const items = await browser.history.search({ text: "", startTime: 0, maxResults: 1000000 });
+  return [...new Set(items.map((i) => hostPortOf(i.url)).filter(Boolean))];
+}
+
+// ---------- private-window fire ----------
+async function burnPrivate() {
+  const wins = await browser.windows.getAll();
+  const privateWins = wins.filter((w) => w.incognito);
+  const hasNormal = wins.some((w) => !w.incognito);
+
+  if (hasNormal) {
+    // Closing every private window makes the browser throw away the whole private session.
+    for (const w of privateWins) await safely("close private window", () => browser.windows.remove(w.id));
+    await new Promise((r) => setTimeout(r, 400));
+    const w = await browser.windows.create({ incognito: true, url: browser.runtime.getURL("burn.html") });
+    return { burnTabId: w.tabs[0].id };
+  }
+
+  // Only private windows are open: open a fresh one first so the browser does not quit, then wipe.
+  const w = await browser.windows.create({ incognito: true, url: browser.runtime.getURL("burn.html") });
+  for (const old of privateWins) await safely("close private window", () => browser.windows.remove(old.id));
+  const cookies = await allCookies(PRIVATE_STORE);
+  await Promise.all(cookies.map(removeCookie));
+  for (const type of ["cookies", "localStorage", "indexedDB", "serviceWorkers", "cache"]) {
+    await safely("private " + type, () =>
+      browser.browsingData.remove({ cookieStoreId: PRIVATE_STORE }, { [type]: true })
+    );
+  }
+  await forgetClosed(true);
+  return { burnTabId: w.tabs[0].id };
+}
+

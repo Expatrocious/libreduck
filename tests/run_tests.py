@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """End-to-end tests for LibreDuck. Installs LibreDuck into a throwaway home folder, starts it
 headless (no window appears), and checks the real thing: the name, the add-on, the start page,
-bangs, the fire button and Ask. Your own LibreDuck and its profile are never touched.
+bangs, Fire Button scopes, Fireproof sites, private-window burning, Fire Windows, link protection,
+options, and Ask. Your own LibreDuck and its profile are never touched.
 
 usage: python3 tests/run_tests.py [--strict] [--keep] [--screenshots DIR]
 Needs LibreWolf, zip, unzip and an internet connection (the bang checks open real sites).
@@ -44,15 +45,16 @@ class TestSite(http.server.BaseHTTPRequestHandler):
     """/set leaves a cookie, site storage and a history entry; /check reports what's left; /article holds a secret."""
 
     def do_GET(self):
-        if self.path.startswith("/set"):
+        path = self.path.split("?", 1)[0]
+        if path == "/set":
             body = ("<title>set</title><script>localStorage.setItem('ld','1');"
                     "document.title='stored';</script>")
             extra = [("Set-Cookie", "ld=1; Max-Age=3600; Path=/")]
-        elif self.path.startswith("/check"):
+        elif path == "/check":
             body = ("<title>check</title><script>document.title='ls='+localStorage.getItem('ld')+"
-                    "';ck='+(document.cookie||'none');</script>")
+                    "';ck='+(document.cookie||'none')+';qs='+location.search;</script>")
             extra = []
-        elif self.path.startswith("/guide"):
+        elif path == "/guide":
             body = ("<title>Keeping a backyard pond clear</title><h1>Keeping a backyard pond clear</h1>"
                     "<p>Green water usually means too much sun and too many nutrients. Floating plants such as "
                     "water lilies should cover about half of the surface to shade it.</p>"
@@ -62,7 +64,7 @@ class TestSite(http.server.BaseHTTPRequestHandler):
                     "Scoop out fallen leaves before winter, ideally by mid November.</p>"
                     "<p>Barley straw in a mesh bag slows algae for about six months. Replace it each spring.</p>")
             extra = []
-        elif self.path.startswith("/article"):
+        elif path == "/article":
             body = ("<title>Pond notes</title><h1>Pond notes</h1><p>Ducks paddle around the pond every morning. "
                     f"The secret word on this page is {SECRET}. Geese visit in the winter.</p>")
             extra = []
@@ -109,7 +111,7 @@ def main():
 
     home = Path(tempfile.mkdtemp(prefix="libreduck-test-"))
     env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_CONFIG", "XDG_DATA", "MOZ_"))}
-    env.update(HOME=str(home), MOZ_HEADLESS="1", MOZ_NO_REMOTE="1")
+    env.update(HOME=str(home), MOZ_HEADLESS="1", MOZ_NO_REMOTE="1", MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1")
     port = free_port()
     profile = home / ".config/libreduck/profile"
     profile.mkdir(parents=True)
@@ -130,6 +132,7 @@ def main():
     check("rebuilt interface files say LibreDuck", b"brandShortName=LibreDuck" in brand)
     desktop = (home / ".local/share/applications/LibreDuck.desktop").read_text()
     check("app menu entry points at the launcher", f'Exec="{home}/.local/bin/libreduck" %u' in desktop)
+    check("app menu includes New Fire Window action", "new-fire-window.libreduck.invalid" in desktop)
     check("duck icons installed", (home / ".local/share/icons/hicolor/512x512/apps/libreduck.png").exists())
     librewolf = Path(os.path.realpath(app / "libxul.so")).parent
     stock = subprocess.run(["unzip", "-p", str(librewolf / "browser/omni.ja"),
@@ -140,6 +143,7 @@ def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", site_port), TestSite)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     site = f"http://127.0.0.1:{site_port}"
+    site_fp = f"http://localhost:{site_port}"
 
     browser = subprocess.Popen([str(home / ".local/bin/libreduck"), "--headless", "--marionette",
                                 "-remote-allow-system-access"], env=env,
@@ -173,16 +177,22 @@ def main():
               newTab: AboutNewTab.newTabURL,
               startTabs: gBrowser.tabs.map(t => t.linkedBrowser.currentURI.spec),
               rfp: Services.prefs.getBoolPref("privacy.resistFingerprinting"),
+              fpp: Services.prefs.getBoolPref("privacy.fingerprintingProtection"),
               keepsData: !Services.prefs.getBoolPref("privacy.sanitize.sanitizeOnShutdown"),
               httpsOnly: Services.prefs.getBoolPref("dom.security.https_only_mode"),
               telemetry: Services.prefs.getBoolPref("toolkit.telemetry.enabled"),
+              containers: Services.prefs.getBoolPref("privacy.userContext.enabled"),
+              gpc: Services.prefs.getBoolPref("privacy.globalprivacycontrol.enabled"),
+              cookieBanners: Services.prefs.getIntPref("cookiebanners.service.mode"),
+              chatProvider: Services.prefs.getStringPref("browser.ml.chat.provider", ""),
+              sidebarRevamp: Services.prefs.getBoolPref("sidebar.revamp", false),
             };
           })();""")
         ext = f"moz-extension://{info['host']}"
         check("browser calls itself LibreDuck", info["brand"] == "LibreDuck", f"LibreWolf {info['version']}")
         check("LibreDuck add-on is on", info["duck"] is True, f"v{info['duckVersion']}")
         check("add-on may run in private windows", info["privateAllowed"] is True)
-        check("new tab is the LibreDuck start page", info["newTab"] == f"{ext}/home.html", info["newTab"])
+        check("new tab is the LibreDuck start page", info["newTab"] == f"{ext}/newtab.html", info["newTab"])
         first = m.wait(lambda: (lambda u: u if u.startswith(ext) else "")(
             m.chrome("return gBrowser.tabs[0].linkedBrowser.currentURI.spec;")), timeout=15)
         check("startup shows the LibreDuck start page", bool(first),
@@ -190,8 +200,13 @@ def main():
         check("data is kept until the fire button", info["keepsData"])
         check("fingerprint resistance " + ("on (--strict)" if args.strict else "off (dark pages)"),
               info["rfp"] == args.strict)
+        check("smart fingerprinting protection on", info["fpp"] is True)
         check("HTTPS-only mode on", info["httpsOnly"])
         check("telemetry off", info["telemetry"] is False)
+        check("containers enabled for Fire Windows", info["containers"] is True)
+        check("cookie-banner rejection and GPC enabled", info["cookieBanners"] == 1 and info["gpc"] is True)
+        check("AI chatbot sidebar enabled (Claude default)",
+              info["sidebarRevamp"] is True and "claude.ai" in info["chatProvider"], info["chatProvider"])
         print(f"INFO  search engine: {info['engine']} ({info['engineUrl']}); uBlock Origin active: {info['ubo']}")
 
         # Watch which hosts answer, to prove a bang never reaches the search engine.
@@ -223,9 +238,15 @@ def main():
              "https://www.google.com/search?q=" + urllib.request.quote("pelican !w"),
              "https://en.wikipedia.org/", "google.com")
 
+        # Link protection: tracking params stripped while real params stay.
+        m.go(f"{site}/check?utm_source=test&fbclid=xyz&keep=1")
+        qs_title = m.wait(lambda: (lambda t: t if ";qs=" in t else "")(m.content("return document.title;")), timeout=10)
+        check("link protection strips tracking params (utm/fbclid)",
+              ";qs=?keep=1" in qs_title and "utm_source" not in qs_title and "fbclid" not in qs_title, qs_title)
+
         # Start page: search box uses the default engine; bangs resolve on the page itself.
-        m.go(f"{ext}/home.html")
-        m.wait(lambda: m.content("const q = document.getElementById('q'); return Boolean(q && q.placeholder.startsWith('Search with'));"),
+        m.go(f"{ext}/newtab.html")
+        m.wait(lambda: info["engine"] in (m.content("const q = document.getElementById('q'); return q ? q.placeholder : '';") or ""),
                timeout=10)
         placeholder = m.content("return document.getElementById('q').placeholder;")
         check("start page names the search engine", info["engine"] in placeholder, placeholder)
@@ -236,7 +257,7 @@ def main():
         m.click("button[type=submit]")
         final = m.wait(lambda: (lambda u: u if u.startswith("https://github.com/search") else "")(url_now()), timeout=20)
         check("bang from the start page", bool(final), (final or url_now())[:80])
-        m.go(f"{ext}/home.html")
+        m.go(f"{ext}/newtab.html")
         m.wait(lambda: m.content("return document.readyState === 'complete';"))
         m.type("#q", "pelican facts")
         m.click("button[type=submit]")
@@ -244,44 +265,105 @@ def main():
         final = m.wait(lambda: (lambda u: u if engine_host in u and "pelican" in u else "")(url_now()), timeout=20)
         check("start page searches with the default engine", bool(final), (final or url_now())[:80])
 
-        # Fire button, private windows only: leave a cookie, site storage and history, then burn.
+        # Options page: Duck Player & Fireproof sites work and persist.
+        m.go(f"{ext}/options.html")
+        m.wait(lambda: m.content("return document.readyState === 'complete';"))
+        m.content("document.getElementById('duckPlayer').value = 'always'; document.getElementById('duckPlayer').onchange(); return true;")
+        time.sleep(0.4)
+        m.go(f"{ext}/options.html")
+        m.wait(lambda: m.content("return document.getElementById('duckPlayer').value === 'always';"), timeout=10)
+        check("options page saves Duck Player setting", m.content("return document.getElementById('duckPlayer').value;") == "always")
+        m.content("document.getElementById('duckPlayer').value = 'ask'; document.getElementById('duckPlayer').onchange(); return true;")
+
+        # Fire Window: opens isolated container window and cleans up when closed.
+        win_before = m.chrome('return [...Services.wm.getEnumerator("navigator:browser")].length;')
+        m.go(f"{ext}/newtab.html")
+        m.wait(lambda: m.content("return document.readyState === 'complete';"))
+        m.click("#fireWindow")
+        win_opened = m.wait(lambda: m.chrome('return [...Services.wm.getEnumerator("navigator:browser")].length;') > win_before, timeout=15)
+        check("New Fire Window opens a separate browser window", bool(win_opened))
+        if win_opened:
+            m.chrome("""
+              const wins = [...Services.wm.getEnumerator("navigator:browser")];
+              for (const w of wins.slice(1)) w.close();
+              return true;""")
+            m.wait(lambda: m.chrome('return [...Services.wm.getEnumerator("navigator:browser")].length;') == win_before, timeout=10)
+
+        # Fire Button + Fireproof sites + private window burning:
+        # Leave cookies/storage on 127.0.0.1 (NOT fireproof) and localhost (FIREPROOF), plus open a private window.
         m.go(f"{site}/set")
+        m.wait(lambda: m.content("return document.title === 'stored';"))
+        m.new_tab(f"{site_fp}/set")
         m.wait(lambda: m.content("return document.title === 'stored';"))
         m.chrome(f"""openTrustedLinkIn("{site}/set", "window", {{ private: true }}); return true;""")
         private_open = m.wait(lambda: m.chrome("""
           return [...Services.wm.getEnumerator("navigator:browser")].filter(w => PrivateBrowsingUtils.isWindowPrivate(w)).length;"""))
         before = m.chrome(f"""
           return (async () => ({{
-            cookies: Services.cookies.getCookiesFromHost("127.0.0.1", {{}}).length,
+            c1: Services.cookies.getCookiesFromHost("127.0.0.1", {{}}).length,
+            c2: Services.cookies.getCookiesFromHost("localhost", {{}}).length,
             history: await PlacesUtils.history.hasVisits("{site}/set"),
           }}))();""")
-        check("test site left a cookie and a history entry", before["cookies"] > 0 and before["history"],
+        check("test sites left cookies and history", before["c1"] > 0 and before["c2"] > 0 and before["history"],
               f"{before}, private windows: {private_open}")
-        m.go(f"{ext}/fire.html")
+
+        # Fireproof localhost via options page.
+        m.go(f"{ext}/options.html")
+        m.wait(lambda: m.content("return document.readyState === 'complete';"))
+        m.type("#site", "localhost")
+        m.click("#add button")
+        fp_added = m.wait(lambda: "localhost" in (m.content("return document.getElementById('list').textContent;") or ""), timeout=10)
+        check("Fireproof site added via options", bool(fp_added))
+
+        # Test "This tab" scope keeps other open tabs intact.
+        m.new_tab(f"{ext}/popup.html")
         m.wait(lambda: m.content("return document.readyState === 'complete';"))
         if args.screenshots:
-            shot(m, args.screenshots / "fire.png", 400, 380)
-        m.click("#all")  # keep normal tabs this time
-        check("'close all tabs' can be switched off", m.content("return !document.getElementById('all').checked;"))
+            shot(m, args.screenshots / "fire.png", 400, 460)
+        tabs_before_scope = m.chrome("return gBrowser.tabs.length;")
+        m.click("input[name=scope][value=tab]")
         m.click("#burn")
-        state = m.wait(lambda: m.content("return document.body.dataset.state || '';"), timeout=20)
-        time.sleep(1)
+        # Wait for burn animation tab to settle back to normal tabs
+        time.sleep(3.2)
+        tabs_after_scope = m.chrome("return gBrowser.tabs.length;")
+        check("Fire 'This tab' keeps other open tabs", tabs_after_scope >= tabs_before_scope - 1 and tabs_after_scope > 1,
+              f"{tabs_before_scope} -> {tabs_after_scope}")
+        m.resync()
+
+        # Test "Everything" scope: wipes 127.0.0.1, closes private window, KEEPS fireproof localhost cookie, leaves 1 tab.
+        m.new_tab(f"{ext}/popup.html")
+        m.wait(lambda: m.content("return document.readyState === 'complete';"))
+        m.click("#burn")
+        # Wait for burn animation to finish (burn.html closes itself and leaves 1 fresh newtab)
+        left = m.wait(lambda: (lambda r: r["tabs"] if r["tabs"] == 1 and r["url"].endswith("/newtab.html") else 0)(m.chrome("""
+          const wins = [...Services.wm.getEnumerator("navigator:browser")];
+          const tabs = wins.reduce((n, w) => n + w.gBrowser.tabs.length, 0);
+          const url = wins[0] && wins[0].gBrowser.selectedBrowser ? wins[0].gBrowser.selectedBrowser.currentURI.spec : "";
+          return { tabs, url };""")),
+                      timeout=25)
+        time.sleep(0.5)
+        m.resync()
         after = m.chrome(f"""
           return (async () => ({{
-            cookies: Services.cookies.getCookiesFromHost("127.0.0.1", {{}}).length,
+            c1: Services.cookies.getCookiesFromHost("127.0.0.1", {{}}).length,
+            c2: Services.cookies.getCookiesFromHost("localhost", {{}}).length,
             history: await PlacesUtils.history.hasVisits("{site}/set"),
             privateWindows: [...Services.wm.getEnumerator("navigator:browser")].filter(w => PrivateBrowsingUtils.isWindowPrivate(w)).length,
-            tabs: gBrowser.tabs.length,
           }}))();""")
-        check("fire button reports done", state == "done", state)
+        check("fire Everything leaves one fresh tab", left == 1, f"tabs={left}")
         check("fire closed the private window", after["privateWindows"] == 0, after)
-        check("fire wiped cookies and history", after["cookies"] == 0 and after["history"] is False, after)
-        check("normal tabs stay when 'close all tabs' is off", after["tabs"] > 1, after)
+        check("fire wiped non-fireproof cookies and history", after["c1"] == 0 and after["history"] is False, after)
+        check("fire kept Fireproof site cookies (localhost)", after["c2"] > 0, after)
         m.go(f"{site}/check")
         storage = m.wait(lambda: (lambda t: t if t.startswith("ls=") else "")(m.content("return document.title;")))
-        check("fire wiped site storage", storage.startswith("ls=null"), storage)
+        check("fire wiped non-fireproof site storage", storage.startswith("ls=null"), storage)
 
-        # Ask: the page text goes to the local model and the answer comes back.
+        # Ask LibreDuck: local Ollama model + Claude sidebar option present.
+        m.new_tab(f"{ext}/sidebar.html")
+        m.wait(lambda: m.content("return document.readyState === 'complete';"))
+        has_claude = m.content("return Boolean(document.querySelector('#engine option[value=claude]'));")
+        check("Ask LibreDuck offers Claude sidebar option", bool(has_claude))
+
         if ollama_ready():
             m.chrome("window.__ldHosts.length = 0; return true;")
             m.new_tab(f"{site}/article")
@@ -300,7 +382,7 @@ def main():
                   f"{answer[:80]!r} in {time.time() - started:.0f}s")
             check("Ask sent nothing to Duck.ai or DuckDuckGo",
                   not any(h.endswith(("duck.ai", "duckduckgo.com")) for h in hosts), ", ".join(sorted(set(hosts))))
-            if args.screenshots:  # a real summary for the README
+            if args.screenshots:
                 m.new_tab(f"{site}/guide")
                 m.wait(lambda: m.content("return document.title.startsWith('Keeping');"))
                 m.new_tab(f"{ext}/sidebar.html")
@@ -311,8 +393,6 @@ def main():
                 shot(m, args.screenshots / "ask.png", 420, 820)
             m.go("https://example.com/")
             m.wait(lambda: m.content("return document.readyState === 'complete' && location.host === 'example.com';"))
-            # A website's request is either refused by Ollama (403) or held by LibreWolf's
-            # local-network permission prompt; both mean the site can't use the model.
             outside = m.content("""const stop = new AbortController(); setTimeout(() => stop.abort(), 8000);
               return fetch('http://127.0.0.1:11434/api/chat', { method: 'POST', body: '{}', signal: stop.signal })
                 .then(r => String(r.status), e => e.name === 'AbortError' ? 'held (no answer in 8s)' : 'blocked');""",
@@ -320,16 +400,6 @@ def main():
             check("websites still can't use the local model", outside in ("403", "blocked", "held (no answer in 8s)"), outside)
         else:
             print("SKIP  Ask (no Ollama model on 127.0.0.1:11434)")
-
-        # Fire button with "close all tabs": one fresh tab is left.
-        m.go(f"{ext}/fire.html")
-        m.wait(lambda: m.content("return document.readyState === 'complete';"))
-        before_tabs = m.chrome("return gBrowser.tabs.length;")
-        m.click("#burn")
-        left = m.wait(lambda: (lambda n: n if n == 1 else 0)(m.chrome("""
-          return [...Services.wm.getEnumerator("navigator:browser")].reduce((n, w) => n + w.gBrowser.tabs.length, 0);""")),
-                      timeout=20)
-        check("fire with 'close all tabs' leaves one fresh tab", left == 1, f"{before_tabs} tabs before")
     finally:
         if m:
             m.quit()

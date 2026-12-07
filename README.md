@@ -10,14 +10,16 @@ DuckDuckGo's browser runs on Mac, Windows, iPhone and Android, but not on Linux.
 
 ## Features
 
-- **Fire button.** Click the flame, then Burn: private windows close, and cookies, cache, history, downloads, form data and site storage are wiped. "Close all tabs too" is on by default. Saved passwords and bookmarks stay. Closing the browser keeps your history and sign-ins; only the fire button wipes them.
+- **Fire button (Alt+Shift+F).** Click the flame, choose **This tab**, **This window**, or **Everything**, and hit Burn (with a flame animation). **Fireproof sites** keep their cookies and site storage so you stay signed in. Burning Everything also closes every private window. In private windows, a **purple Fire Button** erases only the private session without touching normal windows. Saved passwords and bookmarks stay, and closing the browser keeps your tabs and sign-ins (optional "Clear data on start" in Settings).
+- **Fire Windows (Alt+Shift+N).** Ephemeral container-isolated windows with their own cookies, burned automatically when closed and never restored after a restart.
+- **Duck Player & Link protection.** Watch YouTube in a private player with no personalized ads (Ask / Always / Never in Settings), open real pages instead of Google AMP copies, and automatically strip tracking parameters (`utm_`, `fbclid`, `gclid`, and more).
 - **Bangs, resolved on your computer.** `!yt cats`, `cats !yt` and `yt! cats` all go straight to YouTube. LibreDuck catches the search before it's sent, so the search engine never sees it. Works from the address bar and the start page (tested with DuckDuckGo and Google; Bing, Brave Search and Mojeek are handled the same way).
   Bangs: `!a` Amazon, `!aur` AUR, `!aw` Arch Wiki, `!ddg` DuckDuckGo, `!g` Google, `!gh` GitHub, `!gi` Google Images, `!imdb` IMDb, `!map` Google Maps, `!nf` Netflix, `!r` Reddit, `!so` Stack Overflow, `!w` Wikipedia, `!wa` Wolfram Alpha, `!x` or `!tw` X, `!yt` YouTube.
-- **Ask about any page, privately.** Ctrl+Shift+L opens a sidebar that summarizes the page you're on or answers questions about it, with an AI model running on your computer through [Ollama](https://ollama.com). The page text goes to 127.0.0.1 and nowhere else. Select some text first to ask about just that part. With no local model, it says so and offers Duck.ai as a button you choose to press.
-- **A dark start page** that searches with the engine you pick in Settings > Search (DuckDuckGo out of the box), plus a dark browser and dark websites.
-- **LibreWolf underneath:** telemetry off and locked, uBlock Origin, HTTPS-only mode, DuckDuckGo as the default search engine (the no-AI version, in LibreWolf 158).
-- **Leaves LibreWolf alone.** LibreDuck builds its own copy in your home folder from the LibreWolf you have installed. No sudo, nothing under /usr changes, and your normal LibreWolf keeps working.
-- **Tested end to end:** `tests/run_tests.py` installs LibreDuck into a throwaway home folder, starts it headless and runs 31 checks: the rebrand, bangs never reaching the search engine, the fire button wiping cookies, history, site storage and private windows, and Ask answering from a page with a local model while websites still can't use that model.
+- **Ask about any page, locally or with Claude.** `Ctrl+Shift+L` opens **Ask LibreDuck** to summarize or answer questions about the open page using a local [Ollama](https://ollama.com) model on `127.0.0.1` (nothing leaves your computer) — or switch to Claude in a side window. The built-in AI chatbot sidebar (`Ctrl+Alt+X`, Claude by default) is also enabled.
+- **Private new tab page & bigger toolbar.** Neutral dark UI, gray-duck start page with Favorites, frequently visited tiles, Duck.ai / Email Protection / New Fire Window chips, default-engine search + local bangs, and 40 px toolbar buttons with 22 px icons.
+- **LibreWolf + DuckDuckGo Privacy Essentials underneath:** telemetry off and locked, uBlock Origin, DuckDuckGo Privacy Essentials (Email Protection & Privacy Dashboard), HTTPS-only mode, automatic cookie-banner rejection, Global Privacy Control, and DuckDuckGo No-AI as the default search engine.
+- **Leaves LibreWolf alone.** LibreDuck builds its own copy in your home folder from the LibreWolf you have installed. No sudo, nothing under `/usr` or `/etc` changes, and your normal LibreWolf keeps working.
+- **Tested end to end:** `tests/run_tests.py` installs LibreDuck into a throwaway home folder, starts it headless and verifies the rebrand, start page, local bangs, Fire Button scopes, Fireproof sites, private-window burning, Fire Windows, link-tracking cleanup, options, and local Ollama Ask (while websites remain blocked from `127.0.0.1:11434`).
 
 | Fire button | Ask (local AI) |
 | --- | --- |
@@ -70,7 +72,7 @@ If you have a `librewolf.overrides.cfg` (`~/.config/librewolf/librewolf/` in Lib
 
 - `install.sh` makes `~/.local/lib/libreduck`: links to your LibreWolf's files, plus real copies of the launcher and the interface bundle (`browser/omni.ja`), which `tools/rebrand.py` renames to LibreDuck and gives the duck artwork. Firefox-based browsers read their name and artwork from the folder their launcher sits in, so this rebrands LibreDuck without touching LibreWolf.
 - The profile lives in `~/.config/libreduck/profile`; `profile/user.js` holds LibreDuck's settings.
-- `extension/` is the LibreDuck add-on: `bangs.js` and `background.js` (bangs, the fire button, the local AI bridge and the start page), `home.*` (start page), `fire.*` (the fire button's panel) and `sidebar.*` (Ask).
+- `extension/` is the LibreDuck add-on: `bangs.js` (local bangs), `fire.js` / `popup.*` / `burn.*` (Fire Button, scopes, Fireproof sites, flame animation), `firewindow.js` (Fire Windows), `duckplayer*` / `yt-prompt.*` (Duck Player), `linkprotect.js` / `amp.js` (link & AMP protection), `newtab.*` (start page), `options.*` (settings), `sidebar.*` (Ask LibreDuck), and `background.js`.
 - Ollama refuses requests from browser add-ons by default. Instead of asking you to change Ollama's settings, LibreDuck adds a session rule that removes the add-on's `Origin` header from its own requests to `127.0.0.1:11434`, and from nothing else.
 
 ## Run the tests
