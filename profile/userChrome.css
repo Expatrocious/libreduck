@@ -1,23 +1,39 @@
-/* LibreDuck: neutral dark UI + bigger 40 px toolbar buttons (22 px icons).
-   Written by install.sh (re-running it rewrites this file). */
-:root {
+/* LibreDuck: neutral dark UI, 40 px toolbar buttons with 22 px icons, rounded popups.
+   Written by install.sh (re-running it rewrites this file).
+   The Extensions dropdown's own styles ship inside the browser (tools/rebrand.py). */
+
+/* Colors live on the browser window only. A bare ":root" here also matches every SVG icon the
+   interface draws (each icon is its own little document), which painted a dark square behind
+   them: barely visible on the toolbar, a black box once a button was pressed or hovered. */
+:root:not(svg) {
   color-scheme: dark !important;
   --ld-bg: #17161c;
   --ld-bar: #1f1e26;
   --ld-card: #24232b;
-  --ld-line: rgba(255, 255, 255, 0.14);
+  --ld-raised: #2b2a33;
+  --ld-line: rgba(255, 255, 255, 0.12);
   --ld-text: #f0f0f4;
+  --ld-muted: #a09fab;
   --ld-accent: #de5833;
+  --ld-hover: rgba(255, 255, 255, 0.08);
+  --ld-press: rgba(255, 255, 255, 0.15);
+  --ld-ease: cubic-bezier(0.2, 0, 0, 1);
   --toolbar-bgcolor: #1f1e26 !important;
   --toolbar-color: #f0f0f4 !important;
   --toolbar-field-background-color: #24232b !important;
   --toolbar-field-color: #f0f0f4 !important;
-  --toolbar-field-border-color: rgba(255, 255, 255, 0.16) !important;
+  --toolbar-field-border-color: rgba(255, 255, 255, 0.12) !important;
+  --toolbar-field-focus-background-color: #24232b !important;
+  --toolbar-field-focus-color: #f0f0f4 !important;
   --tabpanel-background-color: #17161c !important;
   --lwt-accent-color: #de5833 !important;
+  --focus-outline-color: #de5833 !important;
   --toolbarbutton-padding-inner: 9px !important;
   --toolbarbutton-padding-inner-narrow: 9px !important;
   --toolbarbutton-padding-inner-touch: 9px !important;
+  --toolbarbutton-border-radius: 10px !important;
+  --toolbarbutton-background-color-hover: var(--ld-hover) !important;
+  --toolbarbutton-background-color-active: var(--ld-press) !important;
   --urlbar-height: 40px !important;
   background-color: #17161c !important;
   color: #f0f0f4 !important;
@@ -35,16 +51,32 @@
   border-color: var(--ld-line) !important;
 }
 
+/* Tabs */
 .tabbrowser-tab {
-  border-radius: 12px !important;
   color: #f0f0f4 !important;
+}
+
+.tabbrowser-tab .tab-background {
+  border-radius: 10px !important;
+  transition: background-color 150ms var(--ld-ease), box-shadow 150ms var(--ld-ease);
+}
+
+.tabbrowser-tab:hover:not([selected="true"]) .tab-background {
+  background-color: var(--ld-hover) !important;
 }
 
 .tabbrowser-tab[selected="true"] .tab-background {
   background: #2b2a35 !important;
-  border: 1px solid var(--ld-line) !important;
+  box-shadow: inset 0 0 0 1px var(--ld-line), 0 1px 3px rgba(0, 0, 0, 0.25) !important;
 }
 
+.tab-close-button {
+  border-radius: 7px !important;
+  transition: background-color 120ms var(--ld-ease);
+}
+
+/* Address bar */
+/* (Its focus ring follows --focus-outline-color above: LibreDuck orange, not blue.) */
 #urlbar,
 #searchbar {
   border-radius: 14px !important;
@@ -53,10 +85,20 @@
   border: 1px solid var(--ld-line) !important;
 }
 
+#urlbar > .urlbar-background {
+  border-radius: 14px !important;
+  transition: box-shadow 150ms var(--ld-ease), outline-color 150ms var(--ld-ease);
+}
+
 #urlbar-input,
 #urlbar-scheme,
 .searchbar-textbox {
   color: #f0f0f4 !important;
+}
+
+/* The start page leaves the address empty; don't label it "Extension (LibreDuck)" there. */
+#urlbar:has(#urlbar-input:placeholder-shown) #identity-box.extensionPage #identity-icon-label {
+  display: none !important;
 }
 
 #identity-box,
@@ -65,7 +107,7 @@
   color: #f0f0f4 !important;
 }
 
-/* Bigger toolbar icons: 22 px instead of 16 px */
+/* Toolbar buttons: 22 px icons, soft rounded hover, a small press. */
 toolbar .toolbarbutton-1 {
   --toolbarbutton-icon-size: calc(2 * var(--toolbarbutton-padding-inner) + 22px) !important;
 }
@@ -85,189 +127,44 @@ toolbar .toolbarbutton-1 > .toolbarbutton-badge-stack > .toolbarbutton-icon {
   height: 22px !important;
 }
 
+toolbar .toolbarbutton-1 > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack, .toolbarbutton-text) {
+  transition: background-color 140ms var(--ld-ease), transform 140ms var(--ld-ease) !important;
+}
+
+toolbar .toolbarbutton-1:not([disabled]):hover:active > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
+  transform: scale(0.92);
+}
+
+/* Popups and menus: one rounded card, no square behind it. The panel element itself is a
+   transparent window; only its content box is painted. */
 menupopup,
-panel,
-#appMenu-popup {
-  background: #24232b !important;
-  color: #f0f0f4 !important;
+panel:not(#ctrlTab-panel, #UITourTooltip, #UITourHighlightContainer) {
+  --panel-background-color: #24232b !important;
+  --panel-text-color: #f0f0f4 !important;
+  --panel-border-color: rgba(255, 255, 255, 0.1) !important;
+  --panel-separator-color: rgba(255, 255, 255, 0.1) !important;
+  --background-color-canvas: #24232b !important;
 }
 
-/* Chrome-style Extensions dropdown menu: pin/unpin + on/off toggles in place */
-#unified-extensions-view {
-  min-width: 360px !important;
+panel:not(#ctrlTab-panel, #UITourTooltip, #UITourHighlightContainer) {
+  --panel-border-radius: 14px !important;
 }
 
-#unified-extensions-view[data-ld-has-extensions] :is(
-  #overflowed-extensions-list,
-  #unified-extensions-area,
-  .unified-extensions-list,
-  #unified-extensions-empty-state
-) {
-  height: 0 !important;
-  min-height: 0 !important;
-  max-height: 0 !important;
-  overflow: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  margin: 0 !important;
-  padding: 0 !important;
+menupopup {
+  --panel-border-radius: 10px !important;
+  --menuitem-border-radius: 6px !important;
 }
 
-#libreduck-extensions-list {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 4px 6px 6px;
+:is(.subviewbutton, menuitem, menu) {
+  transition: background-color 110ms var(--ld-ease);
 }
 
-.ld-ext-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
-  border-radius: 10px;
-  transition: background-color 120ms ease;
-}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0s !important;
+  }
 
-.ld-ext-row:hover {
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.ld-ext-main {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-  min-width: 0;
-  padding: 4px 4px;
-  border-radius: 8px;
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-}
-
-.ld-ext-main:disabled,
-.ld-ext-row.is-off .ld-ext-main {
-  cursor: default;
-}
-
-.ld-ext-icon {
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  object-fit: contain;
-  transition: opacity 120ms ease, filter 120ms ease;
-}
-
-.ld-ext-row.is-off .ld-ext-icon {
-  opacity: 0.42;
-  filter: grayscale(1);
-}
-
-.ld-ext-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
-
-.ld-ext-name {
-  font-size: 13px;
-  font-weight: 500;
-  color: #f0f0f4;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ld-ext-row.is-off .ld-ext-name {
-  color: rgba(240, 240, 244, 0.55);
-}
-
-.ld-ext-sub {
-  font-size: 11px;
-  color: rgba(240, 240, 244, 0.52);
-  line-height: 1.2;
-}
-
-.ld-ext-pin {
-  appearance: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: rgba(240, 240, 244, 0.56);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  cursor: pointer;
-  padding: 0;
-  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-
-.ld-ext-pin:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.09);
-  color: #f0f0f4;
-}
-
-.ld-ext-pin.is-pinned {
-  color: #de5833;
-  background: rgba(222, 88, 51, 0.14);
-  border-color: rgba(222, 88, 51, 0.34);
-}
-
-.ld-ext-pin.is-pinned:hover:not(:disabled) {
-  background: rgba(222, 88, 51, 0.22);
-}
-
-.ld-ext-pin:disabled {
-  opacity: 0.25;
-  cursor: default;
-}
-
-.ld-ext-toggle {
-  appearance: none;
-  position: relative;
-  width: 36px;
-  height: 20px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.14);
-  padding: 0;
-  flex-shrink: 0;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
-
-.ld-ext-toggle.is-on {
-  background: #de5833;
-  border-color: #de5833;
-}
-
-.ld-ext-toggle:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.ld-ext-toggle-knob {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  transition: transform 140ms ease;
-  pointer-events: none;
-}
-
-.ld-ext-toggle.is-on .ld-ext-toggle-knob {
-  transform: translateX(16px);
+  toolbar .toolbarbutton-1:not([disabled]):hover:active > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
+    transform: none;
+  }
 }

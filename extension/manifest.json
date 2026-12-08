@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "LibreDuck",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "DuckDuckGo-style privacy with local bangs, Fire Button & Fireproof sites, Fire Windows, Duck Player, link protection, and a local AI page assistant.",
   "author": "Expatrocious",
   "homepage_url": "https://github.com/Expatrocious/libreduck",
@@ -67,9 +67,6 @@
   },
   "chrome_url_overrides": {
     "newtab": "newtab.html"
-  },
-  "chrome_settings_overrides": {
-    "homepage": "newtab.html"
   },
   "sidebar_action": {
     "default_title": "Ask LibreDuck",

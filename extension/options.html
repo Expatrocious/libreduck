@@ -1,15 +1,49 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>LibreDuck settings</title><link rel="icon" href="icons/libreduck.svg">
 <style>
-:root { color-scheme: light dark; --line: color-mix(in srgb, CanvasText 15%, transparent); }
-body { font: 14px/1.5 system-ui, sans-serif; max-width: 680px; margin: 40px auto; padding: 0 20px; }
-header { display:flex; align-items:center; gap:12px; } header img { width:48px; }
-h1 { font-size: 24px; margin: 0; } h2 { font-size: 17px; margin: 32px 0 6px; } .muted { color: GrayText; }
-.row { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:12px 14px; border:1px solid var(--line); border-radius:10px; margin-bottom:8px; }
-.row small { display:block; color: GrayText; }
-ul { list-style:none; padding:0; } li { display:flex; justify-content:space-between; padding:10px 12px; border:1px solid var(--line); border-radius:8px; margin-bottom:6px; }
-button { cursor:pointer; } form { display:flex; gap:8px; margin:12px 0; } form input { flex:1; padding:6px 8px; }
-kbd { border:1px solid var(--line); border-radius:4px; padding:0 5px; font-size:12px; }
+:root { color-scheme: dark; --bg:#17161c; --card:#24232b; --fg:#f0f0f4; --muted:#a09fab; --line:rgba(255,255,255,.1); --accent:#de5833; --accent2:#e86a43; --ease:cubic-bezier(.2,0,0,1); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--bg); }
+body { font: 14px/1.5 system-ui, sans-serif; max-width: 680px; margin: 0 auto; padding: 48px 20px 60px; background: var(--bg); color: var(--fg); }
+header { display:flex; align-items:center; gap:14px; margin-bottom: 8px; } header img { width:52px; height:52px; }
+h1 { font-size: 24px; font-weight: 750; letter-spacing: -.3px; margin: 0; }
+h2 { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 32px 4px 10px; }
+.muted { color: var(--muted); } p.muted { margin: 0 4px 10px; font-size: 13px; }
+.row { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:14px 16px; background: var(--card); border:1px solid var(--line); border-radius:12px; margin-bottom:8px;
+  cursor: pointer; transition: border-color 140ms var(--ease), background-color 140ms var(--ease); }
+.row:hover { border-color: rgba(255,255,255,.18); }
+.row b { font-weight: 600; }
+.row small { display:block; color: var(--muted); font-size: 12.5px; line-height: 1.4; margin-top: 2px; }
+/* Checkboxes as switches */
+input[type=checkbox] { appearance: none; flex-shrink: 0; position: relative; width: 40px; height: 22px; margin: 0; border-radius: 999px; cursor: pointer;
+  background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.2); transition: background-color 180ms var(--ease), border-color 180ms var(--ease); }
+input[type=checkbox]::before { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.35);
+  transition: transform 220ms cubic-bezier(.3,1.35,.55,1); }
+input[type=checkbox]:checked { background: var(--accent); border-color: var(--accent); }
+input[type=checkbox]:checked::before { transform: translateX(18px); }
+select { flex-shrink: 0; appearance: none; padding: 8px 32px 8px 12px; border-radius: 10px; border: 1px solid var(--line); color: var(--fg); font: inherit; cursor: pointer;
+  background: rgba(255,255,255,.05) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5' fill='none' stroke='%23a09fab' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 10px center / 14px no-repeat;
+  transition: border-color 140ms var(--ease); }
+select:hover { border-color: rgba(255,255,255,.22); }
+select option { background: var(--card); color: var(--fg); }
+:is(input, select, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+form { display:flex; gap:8px; margin:12px 0; }
+form input { flex:1; padding:10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease); }
+form input:focus { outline: 0; border-color: color-mix(in srgb, var(--accent) 75%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+button { cursor:pointer; border: 0; border-radius: 10px; padding: 9px 16px; font: 600 14px system-ui, sans-serif; background: var(--accent); color: #fff; transition: background-color 140ms var(--ease), transform 120ms var(--ease); }
+button:hover { background: var(--accent2); }
+button:active { transform: scale(.97); }
+ul { list-style:none; padding:0; margin: 0 0 8px; }
+li { display:flex; justify-content:space-between; align-items:center; padding:8px 8px 8px 14px; background: var(--card); border:1px solid var(--line); border-radius:10px; margin-bottom:6px; animation: rise 200ms var(--ease) both; }
+li button { background: transparent; color: var(--muted); padding: 6px 10px; font-weight: 500; }
+li button:hover { background: rgba(255,255,255,.08); color: var(--fg); }
+.keys { display: flex; flex-wrap: wrap; gap: 8px; }
+.keys span { display: inline-flex; align-items: center; gap: 4px; padding: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+.keys span b { font-weight: 500; color: var(--muted); margin-left: 4px; }
+kbd { font: 500 11.5px system-ui, sans-serif; border:1px solid var(--line); background: rgba(255,255,255,.06); border-radius:6px; padding:2px 6px; }
+@keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition-duration: 0s !important; } }
 </style></head>
 <body>
   <header><img src="icons/libreduck.svg" alt=""><div><h1>LibreDuck settings</h1><div class="muted">DuckDuckGo-style privacy, on your terms.</div></div></header>
@@ -25,13 +59,18 @@ kbd { border:1px solid var(--line); border-radius:4px; padding:0 5px; font-size:
   <label class="row"><span><b>AMP link protection</b><small>Opens the publisher's own page instead of Google's AMP copy.</small></span><input type="checkbox" id="ampProtection"></label>
   <label class="row"><span><b>Remove tracking parameters</b><small>Strips utm_, fbclid, gclid and similar tags from links you open.</small></span><input type="checkbox" id="stripTracking"></label>
 
-  <h2>🔥 Fireproof sites</h2>
+  <h2>Fireproof sites</h2>
   <p class="muted">The Fire Button keeps cookies and site data for these sites, so you stay signed in. Their history is still cleared. Private windows and Fire Windows ignore this list.</p>
   <form id="add"><input id="site" placeholder="example.com"><button>Fireproof</button></form>
   <ul id="list"></ul>
   <p class="muted" id="empty">No Fireproof sites yet. Open a site, click the Fire Button and choose "Fireproof this site".</p>
 
   <h2>Shortcuts</h2>
-  <p><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> Fire Button &nbsp; <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> New Fire Window &nbsp; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> Ask LibreDuck (local AI) &nbsp; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>X</kbd> AI chatbot sidebar</p>
+  <div class="keys">
+    <span><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd><b>Fire Button</b></span>
+    <span><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd><b>New Fire Window</b></span>
+    <span><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd><b>Ask LibreDuck (local AI)</b></span>
+    <span><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>X</kbd><b>AI chatbot sidebar</b></span>
+  </div>
   <script src="options.js"></script>
 </body></html>

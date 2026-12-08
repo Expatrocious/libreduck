@@ -2,7 +2,7 @@
 <html><head><meta charset="utf-8"><link rel="stylesheet" href="popup.css"></head>
 <body>
   <div class="head">
-    <img id="icon" src="icons/fire.svg" alt="">
+    <span class="badge"><img id="icon" src="icons/fire.svg" alt=""></span>
     <div>
       <h1 id="title">Close tabs and clear data</h1>
       <p id="sub" class="muted">Fireproof sites stay signed in.</p>
@@ -10,11 +10,12 @@
   </div>
 
   <div id="normal">
-    <label class="opt"><input type="radio" name="scope" value="tab"><span><b>This tab</b><br><small>Close it and clear this site's data and history</small></span></label>
-    <label class="opt"><input type="radio" name="scope" value="window"><span><b>This window</b><br><small>Close its tabs and clear data for the sites in it</small></span></label>
-    <label class="opt"><input type="radio" name="scope" value="everything" checked><span><b>Everything</b><br><small>Close all tabs and private windows, clear history, cookies, cache and site data</small></span></label>
+    <label class="opt"><input type="radio" name="scope" value="tab"><span><b>This tab</b><small>Close it and clear this site's data and history</small></span></label>
+    <label class="opt"><input type="radio" name="scope" value="window"><span><b>This window</b><small>Close its tabs and clear data for the sites in it</small></span></label>
+    <label class="opt"><input type="radio" name="scope" value="everything" checked><span><b>Everything</b><small>Close all tabs and private windows, clear history, cookies, cache and site data</small></span></label>
 
     <div id="fp" class="fp" hidden>
+      <svg class="shield" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1.5 2.75 3.4v4.1c0 3.2 2.2 5.9 5.25 7 3.05-1.1 5.25-3.8 5.25-7V3.4z"/><path class="tick" d="m5.6 8.1 1.7 1.7 3.2-3.4"/></svg>
       <span id="fpText"></span>
       <button id="fpBtn" class="link"></button>
     </div>
@@ -29,7 +30,7 @@
   </div>
 
   <button id="burn" class="burn">Burn</button>
-  <button id="newFire" class="ghost">🔥 New Fire Window <small>Alt+Shift+N</small></button>
+  <button id="newFire" class="ghost"><img src="icons/fire.svg" alt="" width="16" height="16">New Fire Window <kbd>Alt+Shift+N</kbd></button>
   <div class="foot"><a href="#" id="manage">LibreDuck settings and Fireproof sites</a></div>
   <script src="popup.js"></script>
 </body></html>

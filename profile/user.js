@@ -55,10 +55,19 @@ user_pref("sidebar.visibility", "always-show");
 // LibreDuck's own add-on loads from this profile folder. It isn't signed by Mozilla.
 user_pref("extensions.autoDisableScopes", 0);
 user_pref("extensions.enabledScopes", 15);
+// Check the profile's own add-ons for changes at every start. LibreDuck's add-on is a folder that
+// install.sh replaces; without this the browser started the old copy, noticed the new one only
+// afterwards and swapped it in mid-startup, which left a selected start page loading forever (or
+// closed it). With it, an update is picked up before any window opens.
+user_pref("extensions.startupScanScopes", 1);
 user_pref("xpinstall.signatures.required", false);
 
 // Always show the Chrome-style Extensions button on the top toolbar.
 user_pref("extensions.unifiedExtensions.button.always_visible", true);
+
+// LibreWolf turns on the browser's new built-in Fire button. LibreDuck's own Fire Button (the
+// add-on: Fireproof sites, Fire Windows, the purple private burn) does that job, so keep one flame.
+user_pref("browser.fireButton.enabled", false);
 
 // Dark browser, dark pages, and bigger toolbar buttons (userChrome.css).
 user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);

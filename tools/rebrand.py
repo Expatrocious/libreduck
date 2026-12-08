@@ -104,7 +104,200 @@ EXTENSIONS_PANEL_JS = r"""
     }
   },
 
-  async renderLibreDuckExtensionsList(panelview) {
+  _ldRowState(addon) {
+    const isOn = !addon.userDisabled;
+    const policy = WebExtensionPolicy.getByID(addon.id);
+    const inPrivateBlocked =
+      PrivateBrowsingUtils.isWindowPrivate(window) &&
+      isOn &&
+      Boolean(policy && !policy.canAccessWindow(window));
+    const ba = policy ? this.browserActionFor(policy) : null;
+    const placement = CustomizableUI.getPlacementOfWidget(
+      this._widgetIdForAddonId(addon.id)
+    );
+    return {
+      isOn,
+      inPrivateBlocked,
+      hasAction: Boolean(ba),
+      canActivate: Boolean(isOn && !inPrivateBlocked && (ba || addon.optionsURL)),
+      canPin: Boolean(ba?.widget || placement),
+      isPinned: Boolean(placement && placement.area === CustomizableUI.AREA_NAVBAR),
+      canTogglePower: Boolean(
+        addon.permissions &
+          (isOn ? AddonManager.PERM_CAN_DISABLE : AddonManager.PERM_CAN_ENABLE)
+      ),
+    };
+  },
+
+  // One row per extension. Rows are kept and updated in place (never rebuilt), so the switch
+  // and the pin animate from their old state to the new one.
+  _ldCreateRow(addonId, panelview) {
+    const htmlNS = "http://www.w3.org/1999/xhtml";
+    const svgNS = "http://www.w3.org/2000/svg";
+    const html = (tag, className) => {
+      const el = document.createElementNS(htmlNS, tag);
+      if (className) {
+        el.className = className;
+      }
+      return el;
+    };
+
+    const row = html("div", "ld-ext-row");
+    row.dataset.extensionId = addonId;
+    row.setAttribute("closemenu", "none");
+
+    const mainBtn = html("button", "ld-ext-main");
+    mainBtn.type = "button";
+    mainBtn.setAttribute("closemenu", "none");
+    const icon = html("img", "ld-ext-icon");
+    icon.alt = "";
+    const textWrap = html("span", "ld-ext-text");
+    const nameEl = html("span", "ld-ext-name");
+    const subEl = html("span", "ld-ext-sub");
+    textWrap.append(nameEl, subEl);
+    mainBtn.append(icon, textWrap);
+
+    const pinBtn = html("button", "ld-ext-pin");
+    pinBtn.type = "button";
+    pinBtn.dataset.extensionId = addonId;
+    pinBtn.setAttribute("closemenu", "none");
+    const pinSvg = document.createElementNS(svgNS, "svg");
+    pinSvg.setAttribute("width", "16");
+    pinSvg.setAttribute("height", "16");
+    pinSvg.setAttribute("viewBox", "0 0 16 16");
+    pinSvg.setAttribute("aria-hidden", "true");
+    const pinHead = document.createElementNS(svgNS, "path");
+    pinHead.setAttribute("class", "ld-pin-head");
+    pinHead.setAttribute("d", "M5.6 1.9h4.8M6.4 1.9v3.6L4 8.4v1.2h8V8.4L9.6 5.5V1.9z");
+    const pinNeedle = document.createElementNS(svgNS, "path");
+    pinNeedle.setAttribute("class", "ld-pin-needle");
+    pinNeedle.setAttribute("d", "M8 9.6v4.5");
+    pinSvg.append(pinHead, pinNeedle);
+    pinBtn.appendChild(pinSvg);
+
+    const toggleBtn = html("button", "ld-ext-toggle");
+    toggleBtn.type = "button";
+    toggleBtn.dataset.extensionId = addonId;
+    toggleBtn.setAttribute("closemenu", "none");
+    toggleBtn.setAttribute("role", "switch");
+    toggleBtn.appendChild(html("span", "ld-ext-toggle-knob"));
+
+    row.append(mainBtn, pinBtn, toggleBtn);
+    row._ld = { mainBtn, icon, nameEl, subEl, pinBtn, toggleBtn };
+
+    mainBtn.addEventListener("click", async event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const addon = row._ldAddon;
+      if (!addon || !row._ldState?.canActivate) {
+        return;
+      }
+      const livePolicy = WebExtensionPolicy.getByID(addon.id);
+      const liveBa = livePolicy ? this.browserActionFor(livePolicy) : null;
+      if (liveBa) {
+        await PanelMultiView.hidePopup(this.panel);
+        liveBa.triggerAction(window);
+      } else if (addon.optionsURL) {
+        await PanelMultiView.hidePopup(this.panel);
+        openTrustedLinkIn(addon.optionsURL, "tab");
+      }
+    });
+
+    pinBtn.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const curWidgetId = this._widgetIdForAddonId(addonId);
+      const curPlacement = CustomizableUI.getPlacementOfWidget(curWidgetId);
+      const livePolicy = WebExtensionPolicy.getByID(addonId);
+      const liveBa = livePolicy ? this.browserActionFor(livePolicy) : null;
+      if (!liveBa?.widget && !curPlacement) {
+        return;
+      }
+      const nextPin = !(
+        curPlacement && curPlacement.area === CustomizableUI.AREA_NAVBAR
+      );
+      pinBtn.classList.toggle("is-pinned", nextPin);
+      pinBtn.setAttribute("aria-pressed", String(nextPin));
+      if (nextPin) {
+        this._maybeMoveWidgetNodeBack(curWidgetId);
+      }
+      this.pinToToolbar(curWidgetId, nextPin);
+      this.renderLibreDuckExtensionsList(panelview);
+    });
+
+    toggleBtn.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!row._ldAddon || !row._ldState?.canTogglePower) {
+        return;
+      }
+      // Show the new state at once so the switch slides; the add-on catches up. Quick repeated
+      // clicks queue up in order, each one flipping from where the switch is now.
+      const turnOn = !toggleBtn.classList.contains("is-on");
+      toggleBtn.classList.toggle("is-on", turnOn);
+      toggleBtn.setAttribute("aria-checked", String(turnOn));
+      row.classList.toggle("is-off", !turnOn);
+      row._ldPending = (row._ldPending || 0) + 1;
+      row._ldChain = (row._ldChain || Promise.resolve())
+        .then(() => (turnOn ? row._ldAddon.enable() : row._ldAddon.disable()))
+        .catch(e => console.error("LibreDuck: couldn't switch", addonId, e))
+        .finally(() => {
+          row._ldPending--;
+          if (!row._ldPending) {
+            this.renderLibreDuckExtensionsList(panelview);
+            setTimeout(() => this._refreshLibreDuckExtensionsIfOpen(), 400);
+          }
+        });
+    });
+
+    return row;
+  },
+
+  _ldUpdateRow(row, addon) {
+    const st = this._ldRowState(addon);
+    const { mainBtn, icon, nameEl, subEl, pinBtn, toggleBtn } = row._ld;
+    row._ldAddon = addon;
+    row._ldState = st;
+    if (row._ldPending) {
+      return; // a switch is in flight: keep showing where it is heading
+    }
+    row.classList.toggle("is-off", !st.isOn);
+
+    mainBtn.disabled = !st.canActivate;
+    mainBtn.title = st.canActivate
+      ? st.hasAction
+        ? `Open ${addon.name}`
+        : `${addon.name} options`
+      : "";
+    const iconURL =
+      AddonManager.getPreferredIconURL(addon, 32, window) ||
+      "chrome://mozapps/skin/extensions/extensionGeneric.svg";
+    if (icon.getAttribute("src") !== iconURL) {
+      icon.setAttribute("src", iconURL);
+    }
+    if (nameEl.textContent !== addon.name) {
+      nameEl.textContent = addon.name;
+    }
+    const sub = !st.isOn ? "Off" : st.inPrivateBlocked ? "Not active in private windows" : "";
+    subEl.textContent = sub;
+    subEl.hidden = !sub;
+
+    pinBtn.classList.toggle("is-pinned", st.isPinned);
+    pinBtn.setAttribute("aria-pressed", String(st.isPinned));
+    pinBtn.disabled = !st.canPin;
+    pinBtn.title = !st.canPin
+      ? "No toolbar button"
+      : st.isPinned
+        ? "Unpin from toolbar"
+        : "Pin to toolbar";
+
+    toggleBtn.classList.toggle("is-on", st.isOn);
+    toggleBtn.setAttribute("aria-checked", String(st.isOn));
+    toggleBtn.disabled = !st.canTogglePower;
+    toggleBtn.title = st.isOn ? "Turn off" : "Turn on";
+  },
+
+  async renderLibreDuckExtensionsList(panelview, animate = false) {
     const container = panelview?.querySelector("#libreduck-extensions-list");
     if (!container) {
       return;
@@ -123,171 +316,30 @@ EXTENSIONS_PANEL_JS = r"""
       this._updateEmptyStateBox({ panelview, hidden: true });
     }
 
-    const htmlNS = "http://www.w3.org/1999/xhtml";
-    const svgNS = "http://www.w3.org/2000/svg";
-    const html = tag => document.createElementNS(htmlNS, tag);
-
-    const rows = [];
-    for (const addon of addons) {
-      const isOn = !addon.userDisabled;
-      const policy = WebExtensionPolicy.getByID(addon.id);
-      const inPrivateBlocked =
-        PrivateBrowsingUtils.isWindowPrivate(window) &&
-        isOn &&
-        Boolean(policy && !policy.canAccessWindow(window));
-      const ba = policy ? this.browserActionFor(policy) : null;
-      const widgetId = this._widgetIdForAddonId(addon.id);
-      const placement = CustomizableUI.getPlacementOfWidget(widgetId);
-      const canPin = Boolean(ba?.widget || placement);
-      const isPinned = Boolean(
-        placement && placement.area === CustomizableUI.AREA_NAVBAR
-      );
-      const canTogglePower = Boolean(
-        addon.permissions &
-          (isOn ? AddonManager.PERM_CAN_DISABLE : AddonManager.PERM_CAN_ENABLE)
-      );
-
-      const row = html("div");
-      row.className = "ld-ext-row" + (isOn ? "" : " is-off");
-      row.dataset.extensionId = addon.id;
-      row.setAttribute("closemenu", "none");
-
-      const mainBtn = html("button");
-      mainBtn.type = "button";
-      mainBtn.className = "ld-ext-main";
-      mainBtn.setAttribute("closemenu", "none");
-      const canActivate = Boolean(
-        isOn && !inPrivateBlocked && (ba || addon.optionsURL)
-      );
-      mainBtn.disabled = !canActivate;
-      if (canActivate) {
-        mainBtn.title = ba ? `Open ${addon.name}` : `${addon.name} options`;
-      }
-
-      const icon = html("img");
-      icon.className = "ld-ext-icon";
-      icon.alt = "";
-      icon.src =
-        AddonManager.getPreferredIconURL(addon, 32, window) ||
-        "chrome://mozapps/skin/extensions/extensionGeneric.svg";
-
-      const textWrap = html("span");
-      textWrap.className = "ld-ext-text";
-      const nameEl = html("span");
-      nameEl.className = "ld-ext-name";
-      nameEl.textContent = addon.name;
-      textWrap.appendChild(nameEl);
-
-      if (!isOn || inPrivateBlocked) {
-        const subEl = html("span");
-        subEl.className = "ld-ext-sub";
-        subEl.textContent = !isOn ? "Off" : "Not active in private windows";
-        textWrap.appendChild(subEl);
-      }
-
-      mainBtn.append(icon, textWrap);
-      mainBtn.addEventListener("click", async event => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!isOn || inPrivateBlocked) {
-          return;
-        }
-        const livePolicy = WebExtensionPolicy.getByID(addon.id);
-        const liveBa = livePolicy ? this.browserActionFor(livePolicy) : null;
-        if (liveBa) {
-          await PanelMultiView.hidePopup(this.panel);
-          liveBa.triggerAction(window);
-        } else if (addon.optionsURL) {
-          await PanelMultiView.hidePopup(this.panel);
-          openTrustedLinkIn(addon.optionsURL, "tab");
-        }
-      });
-
-      const pinBtn = html("button");
-      pinBtn.type = "button";
-      pinBtn.className = "ld-ext-pin" + (isPinned ? " is-pinned" : "");
-      pinBtn.dataset.extensionId = addon.id;
-      pinBtn.setAttribute("closemenu", "none");
-      pinBtn.setAttribute("aria-pressed", String(isPinned));
-      pinBtn.disabled = !canPin;
-      pinBtn.title = !canPin
-        ? "No toolbar button"
-        : isPinned
-          ? "Unpin from toolbar"
-          : "Pin to toolbar";
-
-      const pinSvg = document.createElementNS(svgNS, "svg");
-      pinSvg.setAttribute("width", "15");
-      pinSvg.setAttribute("height", "15");
-      pinSvg.setAttribute("viewBox", "0 0 16 16");
-      pinSvg.setAttribute("aria-hidden", "true");
-      const pinPath = document.createElementNS(svgNS, "path");
-      pinPath.setAttribute("fill", "currentColor");
-      pinPath.setAttribute(
-        "d",
-        "M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1 0 .707c-.48.48-1.072.588-1.503.588-.177 0-.335-.018-.46-.039l-3.134 3.134a6 6 0 0 1 .16 1.013c.046.702-.032 1.687-.72 2.375a.5.5 0 0 1-.707 0l-2.829-2.828-3.182 3.182a.5.5 0 1 1-.707-.708l3.182-3.182L2.398 7.232a.5.5 0 0 1 0-.707c.688-.688 1.673-.767 2.375-.72a6 6 0 0 1 1.013.16l3.134-3.133a3 3 0 0 1-.04-.461c0-.43.109-1.022.589-1.503a.5.5 0 0 1 .353-.146z"
-      );
-      pinSvg.appendChild(pinPath);
-      pinBtn.appendChild(pinSvg);
-
-      pinBtn.addEventListener("click", event => {
-        event.preventDefault();
-        event.stopPropagation();
-        const curWidgetId = this._widgetIdForAddonId(addon.id);
-        const curPlacement = CustomizableUI.getPlacementOfWidget(curWidgetId);
-        const livePolicy = WebExtensionPolicy.getByID(addon.id);
-        const liveBa = livePolicy ? this.browserActionFor(livePolicy) : null;
-        if (!liveBa?.widget && !curPlacement) {
-          return;
-        }
-        const nextPin = !(
-          curPlacement && curPlacement.area === CustomizableUI.AREA_NAVBAR
-        );
-        if (nextPin) {
-          this._maybeMoveWidgetNodeBack(curWidgetId);
-        }
-        this.pinToToolbar(curWidgetId, nextPin);
-        this.renderLibreDuckExtensionsList(panelview);
-      });
-
-      const toggleBtn = html("button");
-      toggleBtn.type = "button";
-      toggleBtn.className = "ld-ext-toggle" + (isOn ? " is-on" : "");
-      toggleBtn.dataset.extensionId = addon.id;
-      toggleBtn.setAttribute("closemenu", "none");
-      toggleBtn.setAttribute("role", "switch");
-      toggleBtn.setAttribute("aria-checked", String(isOn));
-      toggleBtn.disabled = !canTogglePower;
-      toggleBtn.title = isOn ? "Turn off extension" : "Turn on extension";
-      const knob = html("span");
-      knob.className = "ld-ext-toggle-knob";
-      toggleBtn.appendChild(knob);
-
-      toggleBtn.addEventListener("click", async event => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!canTogglePower) {
-          return;
-        }
-        toggleBtn.disabled = true;
-        try {
-          if (addon.userDisabled) {
-            await addon.enable();
-          } else {
-            await addon.disable();
-          }
-        } finally {
-          this.renderLibreDuckExtensionsList(panelview);
-          setTimeout(() => this._refreshLibreDuckExtensionsIfOpen(), 120);
-          setTimeout(() => this._refreshLibreDuckExtensionsIfOpen(), 400);
-        }
-      });
-
-      row.append(mainBtn, pinBtn, toggleBtn);
-      rows.push(row);
+    const existing = new Map();
+    for (const row of container.children) {
+      existing.set(row.dataset.extensionId, row);
+    }
+    const rows = addons.map((addon, i) => {
+      const row = existing.get(addon.id) || this._ldCreateRow(addon.id, panelview);
+      this._ldUpdateRow(row, addon);
+      row.style.setProperty("--ld-i", String(i));
+      return row;
+    });
+    const unchanged =
+      rows.length === container.children.length &&
+      rows.every((row, i) => container.children[i] === row);
+    if (!unchanged) {
+      container.replaceChildren(...rows);
     }
 
-    container.replaceChildren(...rows);
+    if (animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      container.classList.remove("ld-enter");
+      container.getBoundingClientRect(); // restart the entrance animation
+      container.classList.add("ld-enter");
+      clearTimeout(this._ldEnterTimer);
+      this._ldEnterTimer = setTimeout(() => container.classList.remove("ld-enter"), 260 + rows.length * 18);
+    }
   },
 """
 
@@ -316,20 +368,36 @@ EXTENSIONS_PANEL_CSS = """
 #libreduck-extensions-list {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   padding: 4px 6px 6px;
+  --ld-accent: #de5833;
+  --ld-ease: cubic-bezier(0.2, 0, 0, 1);
+  --ld-spring: cubic-bezier(0.3, 1.35, 0.55, 1);
+}
+
+@keyframes ld-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+#libreduck-extensions-list.ld-enter > .ld-ext-row {
+  animation: ld-row-in 200ms var(--ld-ease) both;
+  animation-delay: calc(var(--ld-i, 0) * 18ms);
 }
 
 .ld-ext-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 6px;
+  padding: 3px 6px 3px 3px;
   border-radius: 10px;
+  transition: background-color 120ms var(--ld-ease);
 }
 
 .ld-ext-row:hover {
-  background: color-mix(in srgb, currentColor 8%, transparent);
+  background: color-mix(in srgb, currentColor 7%, transparent);
 }
 
 .ld-ext-main {
@@ -342,11 +410,16 @@ EXTENSIONS_PANEL_CSS = """
   gap: 10px;
   flex: 1;
   min-width: 0;
-  padding: 4px;
+  padding: 5px 6px;
   border-radius: 8px;
   text-align: left;
   cursor: pointer;
   font: inherit;
+  transition: background-color 120ms var(--ld-ease);
+}
+
+.ld-ext-main:not(:disabled):hover {
+  background: color-mix(in srgb, currentColor 6%, transparent);
 }
 
 .ld-ext-main:disabled,
@@ -359,6 +432,11 @@ EXTENSIONS_PANEL_CSS = """
   height: 22px;
   flex-shrink: 0;
   object-fit: contain;
+  transition: opacity 180ms var(--ld-ease), filter 180ms var(--ld-ease), transform 140ms var(--ld-ease);
+}
+
+.ld-ext-main:not(:disabled):active .ld-ext-icon {
+  transform: scale(0.9);
 }
 
 .ld-ext-row.is-off .ld-ext-icon {
@@ -379,6 +457,7 @@ EXTENSIONS_PANEL_CSS = """
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: opacity 180ms var(--ld-ease);
 }
 
 .ld-ext-row.is-off .ld-ext-name {
@@ -391,20 +470,40 @@ EXTENSIONS_PANEL_CSS = """
   line-height: 1.2;
 }
 
+.ld-ext-sub[hidden] {
+  display: none;
+}
+
 .ld-ext-pin {
   appearance: none;
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  border: 1px solid transparent;
+  border: 0;
   background: transparent;
-  color: color-mix(in srgb, currentColor 60%, transparent);
+  color: color-mix(in srgb, currentColor 55%, transparent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   cursor: pointer;
   padding: 0;
+  transition: background-color 120ms var(--ld-ease), color 160ms var(--ld-ease);
+}
+
+.ld-ext-pin svg {
+  overflow: visible;
+  transition: transform 220ms var(--ld-spring);
+}
+
+.ld-ext-pin .ld-pin-head,
+.ld-ext-pin .ld-pin-needle {
+  fill: transparent;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: fill 160ms var(--ld-ease);
 }
 
 .ld-ext-pin:hover:not(:disabled) {
@@ -412,10 +511,21 @@ EXTENSIONS_PANEL_CSS = """
   color: inherit;
 }
 
+.ld-ext-pin:active:not(:disabled) svg {
+  transform: scale(0.85);
+}
+
 .ld-ext-pin.is-pinned {
-  color: #de5833;
-  background: rgba(222, 88, 51, 0.14);
-  border-color: rgba(222, 88, 51, 0.34);
+  color: var(--ld-accent);
+}
+
+.ld-ext-pin.is-pinned:hover:not(:disabled) {
+  background: rgba(222, 88, 51, 0.16);
+  color: var(--ld-accent);
+}
+
+.ld-ext-pin.is-pinned .ld-pin-head {
+  fill: currentColor;
 }
 
 .ld-ext-pin:disabled {
@@ -429,16 +539,26 @@ EXTENSIONS_PANEL_CSS = """
   width: 36px;
   height: 20px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
-  background: color-mix(in srgb, currentColor 18%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  background: color-mix(in srgb, currentColor 16%, transparent);
   padding: 0;
   flex-shrink: 0;
   cursor: pointer;
+  transition: background-color 180ms var(--ld-ease), border-color 180ms var(--ld-ease);
+}
+
+.ld-ext-toggle:hover:not(:disabled) {
+  background: color-mix(in srgb, currentColor 24%, transparent);
 }
 
 .ld-ext-toggle.is-on {
-  background: #de5833;
-  border-color: #de5833;
+  background: var(--ld-accent);
+  border-color: var(--ld-accent);
+}
+
+.ld-ext-toggle.is-on:hover:not(:disabled) {
+  background: #e7683f;
+  border-color: #e7683f;
 }
 
 .ld-ext-toggle:disabled {
@@ -452,15 +572,37 @@ EXTENSIONS_PANEL_CSS = """
   left: 2px;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: 999px;
   background: #ffffff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  transition: transform 140ms ease;
+  transition: transform 220ms var(--ld-spring), width 140ms var(--ld-ease);
   pointer-events: none;
 }
 
 .ld-ext-toggle.is-on .ld-ext-toggle-knob {
   transform: translateX(16px);
+}
+
+/* Pressing stretches the knob a little, like a phone switch. */
+.ld-ext-toggle:active:not(:disabled) .ld-ext-toggle-knob {
+  width: 18px;
+}
+
+.ld-ext-toggle.is-on:active:not(:disabled) .ld-ext-toggle-knob {
+  transform: translateX(12px);
+}
+
+:is(.ld-ext-main, .ld-ext-pin, .ld-ext-toggle):focus-visible {
+  outline: 2px solid var(--ld-accent);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #libreduck-extensions-list,
+  #libreduck-extensions-list * {
+    transition-duration: 0s !important;
+    animation: none !important;
+  }
 }
 """
 
@@ -506,7 +648,7 @@ def patch_extensions_panel(tree):
         "      container.removeChild(this._messageBarQuarantinedDomain);\n"
         "      this._messageBarQuarantinedDomain = null;\n"
         "    }\n\n"
-        "    this.renderLibreDuckExtensionsList(panelview);\n"
+        "    this.renderLibreDuckExtensionsList(panelview, true);\n"
         "  },\n\n"
         "  onPanelViewHiding(panelview) {",
         "browser-addons.js onPanelViewShowing()",
@@ -644,7 +786,7 @@ def write_distribution(librewolf, out):
     policies["SupportMenu"] = {"Title": "LibreDuck on GitHub", "URL": REPO + "/issues", "AccessKey": "L"}
     (dist / "policies.json").write_text(json.dumps(data, indent=2) + "\n")
     (dist / "distribution.ini").write_text(
-        "[Global]\nid=libreduck\nversion=2.3\nabout=LibreDuck\n\n"
+        "[Global]\nid=libreduck\nversion=2.4\nabout=LibreDuck\n\n"
         "[Preferences]\napp.distributor=\"LibreDuck\"\napp.distributor.channel=libreduck\n"
         "app.partner.libreduck=libreduck\n")
 

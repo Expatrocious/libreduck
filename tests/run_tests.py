@@ -122,6 +122,10 @@ def reinstall_check(home, env, port, strict):
             "return typeof gUnifiedExtensions?.renderLibreDuckExtensionsList === 'function';"), timeout=20)
         check("after the reinstall the browser rebuilds its cache and runs the new interface",
               bool(fresh) and not flag.exists(), f"flag left behind: {flag.exists()}")
+        time.sleep(3)
+        tabs = m.chrome("return gBrowser.tabs.map(t => t.linkedBrowser.currentURI.spec);")
+        check("a restart restores the tabs without adding a blank one",
+              bool(tabs) and "about:blank" not in tabs, str([t[-40:] for t in tabs]))
     finally:
         if m:
             m.quit()
@@ -215,6 +219,7 @@ def main():
               cookieBanners: Services.prefs.getIntPref("cookiebanners.service.mode"),
               chatProvider: Services.prefs.getStringPref("browser.ml.chat.provider", ""),
               sidebarRevamp: Services.prefs.getBoolPref("sidebar.revamp", false),
+              scanScopes: Services.prefs.getIntPref("extensions.startupScanScopes", 0),
             };
           })();""")
         ext = f"moz-extension://{info['host']}"
@@ -227,6 +232,8 @@ def main():
         check("startup shows the LibreDuck start page", bool(first),
               first or m.chrome("return gBrowser.tabs[0].linkedBrowser.currentURI.spec;"))
         check("data is kept until the fire button", info["keepsData"])
+        check("an updated LibreDuck add-on is picked up before any window opens (profile add-ons scanned at start)",
+              bool(info["scanScopes"] & 1), str(info["scanScopes"]))
         check("fingerprint resistance " + ("on (--strict)" if args.strict else "off (dark pages)"),
               info["rfp"] == args.strict)
         check("smart fingerprinting protection on", info["fpp"] is True)
@@ -250,12 +257,17 @@ def main():
             return m.chrome("return gBrowser.selectedBrowser.currentURI.spec;")
 
         def bang(name, address, expect, engine_host):
+            # Start from a blank page: leaving the previous result (YouTube) sends its own
+            # beacons to play.google.com, which would look like the search reaching Google.
+            m.go("about:blank")
+            time.sleep(1.5)
             m.chrome("window.__ldHosts.length = 0; return true;")
             m.go(address)
             final = m.wait(lambda: (lambda u: u if u.startswith(expect) else "")(url_now()), timeout=20)
             hosts = m.chrome("return window.__ldHosts.slice();")
-            check(name, bool(final) and not any(h.endswith(engine_host) for h in hosts),
-                  (final or url_now())[:80])
+            leaked = sorted({h for h in hosts if h.endswith(engine_host)})
+            check(name, bool(final) and not leaked,
+                  (final or url_now())[:80] + (f" (reached {', '.join(leaked)})" if leaked else ""))
 
         m.new_tab("about:blank")
         bang("bang !yt in a DuckDuckGo search never reaches DuckDuckGo",
@@ -347,6 +359,11 @@ def main():
         # Test "This tab" scope keeps other open tabs intact.
         m.new_tab(f"{ext}/popup.html")
         m.wait(lambda: m.content("return document.readyState === 'complete';"))
+        time.sleep(0.5)
+        fp_row = m.content("""const fp = document.getElementById('fp');
+          return { hidden: fp.hidden, display: getComputedStyle(fp).display };""")
+        check("Fire popup shows no empty Fireproof bar when the tab has no website",
+              fp_row["hidden"] and fp_row["display"] == "none", str(fp_row))
         if args.screenshots:
             shot(m, args.screenshots / "fire.png", 400, 460)
         tabs_before_scope = m.chrome("return gBrowser.tabs.length;")
@@ -440,6 +457,43 @@ def main():
           return Boolean(btn && !btn.hidden);""")
         check("Extensions button is visible on the top toolbar", bool(ext_btn_visible))
 
+        # Pressed toolbar buttons: the icon sits on the button's own color, with no dark square
+        # behind it (a bare :root in userChrome.css used to paint every interface SVG's background).
+        icon_px = m.chrome("""
+          return (async () => {
+            const btn = document.getElementById("PanelUI-menu-button");
+            btn.setAttribute("open", "true");
+            await new Promise(r => setTimeout(r, 400));
+            const icon = btn.querySelector(".toolbarbutton-icon");
+            const box = btn.querySelector(".toolbarbutton-badge-stack") || icon;
+            const ir = icon.getBoundingClientRect(), br = box.getBoundingClientRect();
+            const c = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas");
+            c.width = Math.ceil(br.width); c.height = Math.ceil(br.height);
+            const ctx = c.getContext("2d");
+            ctx.drawWindow(window, br.left, br.top, br.width, br.height, "rgb(255,0,255)");
+            const px = (x, y) => Array.from(ctx.getImageData(Math.floor(x - br.left), Math.floor(y - br.top), 1, 1).data.slice(0, 3));
+            const out = { corner: px(ir.left + 1, ir.top + 1), button: px(br.left + 3, br.top + br.height / 2), size: [ir.width, ir.height] };
+            btn.removeAttribute("open");
+            return out;
+          })();""")
+        check("pressed toolbar buttons show no dark square behind the icon",
+              max(abs(a - b) for a, b in zip(icon_px["corner"], icon_px["button"])) <= 6
+              and icon_px["corner"] != [23, 22, 28], str(icon_px))
+
+        popups = m.chrome("""
+          const look = id => { const cs = getComputedStyle(document.getElementById(id));
+            return [cs.backgroundColor, cs.getPropertyValue("--panel-background-color").trim()]; };
+          return { panel: look("unified-extensions-panel"), menu: look("contentAreaContextMenu"),
+                   appMenu: look("appMenu-popup") };""")
+        check("popups and menus are one rounded card with nothing painted behind them",
+              all(v[0] == "rgba(0, 0, 0, 0)" and v[1].lower() == "#24232b" for v in popups.values()), str(popups))
+
+        builtin_fire = m.chrome("""
+          return { pref: Services.prefs.getBoolPref("browser.fireButton.enabled"),
+                   node: Boolean(document.getElementById("fire-button")) };""")
+        check("only LibreDuck's own Fire Button is on the toolbar (LibreWolf's built-in one is off)",
+              builtin_fire["pref"] is False and not builtin_fire["node"], str(builtin_fire))
+
         m.chrome("""
           // Ensure every active extension with a widget starts pinned to nav-bar to test the no-redirect guarantee.
           for (const p of gUnifiedExtensions.getActivePolicies()) {
@@ -496,6 +550,7 @@ def main():
             return (ubo && ubo.isActive) ? "uBlock0@raymondhill.net" : "libreduck@local";
           })();""")
         m.chrome(f"""
+          window._ldRowBefore = document.querySelector('#libreduck-extensions-list .ld-ext-row[data-extension-id="{target_ext_id}"]');
           document.querySelector('#libreduck-extensions-list .ld-ext-toggle[data-extension-id="{target_ext_id}"]').click();
           return true;""")
         toggled_off = m.wait(lambda: m.chrome(f"""
@@ -515,6 +570,10 @@ def main():
             const sw = document.querySelector('#libreduck-extensions-list .ld-ext-toggle[data-extension-id="{target_ext_id}"]');
             return Boolean(a && a.isActive && !a.userDisabled && sw && sw.getAttribute("aria-checked") === "true");
           }})();"""), timeout=10, every=0.2)
+        same_row = m.chrome(f"""
+          const row = document.querySelector('#libreduck-extensions-list .ld-ext-row[data-extension-id="{target_ext_id}"]');
+          return Boolean(row && row === window._ldRowBefore);""")
+        check("Extensions dropdown switches slide in place (the row is updated, not rebuilt)", bool(same_row))
         still_on_article = url_now() == f"{site}/article" and not any(
             "about:addons" in u for u in m.chrome("return gBrowser.tabs.map(t => t.linkedBrowser.currentURI.spec);")
         )

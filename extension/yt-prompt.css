@@ -7,3 +7,13 @@
 #libreduck-dp button { font: 600 14px system-ui, sans-serif; border-radius: 8px; padding: 9px 16px; cursor: pointer; border: 0; }
 #libreduck-dp .ldp-here { background: #3a3944; color: #fff; }
 #libreduck-dp .ldp-go { background: #de5833; color: #fff; }
+#libreduck-dp { animation: ldp-fade 180ms cubic-bezier(.2,0,0,1) both; backdrop-filter: blur(2px); }
+#libreduck-dp .ldp-card { animation: ldp-pop 220ms cubic-bezier(.2,0,0,1) both; }
+#libreduck-dp button { transition: background-color 140ms cubic-bezier(.2,0,0,1), transform 120ms cubic-bezier(.2,0,0,1); }
+#libreduck-dp .ldp-here:hover { background: #4a4955; }
+#libreduck-dp .ldp-go:hover { background: #e86a43; }
+#libreduck-dp button:active { transform: scale(.97); }
+#libreduck-dp button:focus-visible { outline: 2px solid #de5833; outline-offset: 2px; }
+@keyframes ldp-fade { from { opacity: 0; } }
+@keyframes ldp-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+@media (prefers-reduced-motion: reduce) { #libreduck-dp, #libreduck-dp * { animation: none !important; transition-duration: 0s !important; } }

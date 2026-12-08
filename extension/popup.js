@@ -26,8 +26,11 @@
     if (site) {
       const draw = (list) => {
         const on = list.includes(site);
-        $("fpText").textContent = on ? `🔥🛡 ${site} is Fireproof` : `${site}`;
-        $("fpBtn").textContent = on ? "Remove Fireproof" : "Fireproof this site";
+        $("fp").classList.toggle("on", on);
+        $("fpText").textContent = on ? `${site} is Fireproof` : site;
+        $("fpText").title = $("fpText").textContent;
+        $("fpBtn").textContent = on ? "Remove" : "Fireproof this site";
+        $("fpBtn").title = on ? "Stop keeping this site signed in" : "Keep this site signed in when you burn";
       };
       draw(await browser.runtime.sendMessage({ type: "get-fireproof" }));
       $("fp").hidden = false;
@@ -40,6 +43,7 @@
 
   $("burn").onclick = async () => {
     $("burn").disabled = true;
+    $("burn").textContent = "Burning…";
     const scope = isFire ? "fire-window" : document.querySelector("input[name=scope]:checked").value;
     const inTab = !!(await browser.tabs.getCurrent());
     const req = browser.runtime.sendMessage({ type: "burn", scope, windowId: win.id, private: win.incognito });

@@ -8,7 +8,7 @@
   $("hint").textContent = win.incognito
     ? "Private window · the purple Fire Button (Alt+Shift+F) erases this private session"
     : isFire
-    ? "🔥 Fire Window · separate cookies, burned when you close it"
+    ? "Fire Window · separate cookies, burned when you close it"
     : "Fire Button: Alt+Shift+F · Fire Window: Alt+Shift+N · Ask AI: Ctrl+Shift+L · Bangs (!yt, !w, gh!) run locally";
   if (win.incognito) $("fireWindow").hidden = true;
   $("fireWindow").onclick = () => browser.runtime.sendMessage({ type: "open-fire-window" });
@@ -61,8 +61,14 @@
     if (onRemove) {
       const x = document.createElement("button");
       x.className = "x";
-      x.textContent = "×";
       x.title = "Remove";
+      x.setAttribute("aria-label", "Remove " + name);
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 16 16");
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", "m4.5 4.5 7 7m0-7-7 7");
+      svg.appendChild(path);
+      x.appendChild(svg);
       x.onclick = (e) => { e.preventDefault(); onRemove(); };
       a.appendChild(x);
     }
@@ -81,10 +87,17 @@
         draw();
       }))
     );
-    const add = document.createElement("div");
+    const add = document.createElement("button");
+    add.type = "button";
     add.className = "tile add";
-    add.textContent = "+";
     add.title = "Add a favorite";
+    add.setAttribute("aria-label", "Add a favorite");
+    const plus = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    plus.setAttribute("viewBox", "0 0 16 16");
+    const plusPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    plusPath.setAttribute("d", "M8 3.5v9M3.5 8h9");
+    plus.appendChild(plusPath);
+    add.appendChild(plus);
     add.onclick = () => $("addDialog").showModal();
     fav.appendChild(add);
 
