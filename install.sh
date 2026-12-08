@@ -69,6 +69,11 @@ rm -rf "$APPDIR.old"
 if [ -e "$APPDIR" ]; then mv "$APPDIR" "$APPDIR.old"; fi
 mv "$NEW" "$APPDIR"
 rm -rf "$APPDIR.old"
+# The browser keeps compiled copies of its interface in the profile's startup cache, and only
+# throws them away when the LibreWolf version changes. A LibreDuck update on the same LibreWolf
+# would keep running the old interface, so ask for a fresh cache on the next start (the browser
+# deletes this flag file once it has done that).
+touch "$APPDIR/browser/.purgecaches"
 
 # 2. The LibreDuck add-on: fire button, bangs, start page, Ask sidebar.
 rm -rf "$EXT"

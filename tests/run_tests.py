@@ -102,6 +102,35 @@ def ollama_ready():
         return False
 
 
+def reinstall_check(home, env, port, strict):
+    """Updating LibreDuck over a profile that has already run must not keep the old interface.
+    The browser caches its compiled interface in the profile and only drops it when the LibreWolf
+    version changes, so install.sh leaves a flag that makes the next start rebuild the cache."""
+    run = subprocess.run([str(REPO / "install.sh")] + (["--strict"] if strict else []),
+                         env=env, capture_output=True, text=True)
+    flag = home / ".local/lib/libreduck/browser/.purgecaches"
+    check("reinstall over a used profile asks for a fresh interface cache",
+          run.returncode == 0 and flag.exists(), (run.stdout + run.stderr).strip().splitlines()[-1:])
+    browser = subprocess.Popen([str(home / ".local/bin/libreduck"), "--headless", "--marionette",
+                                "-remote-allow-system-access"], env=env,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    m = None
+    try:
+        m = Marionette(port)
+        m.start()
+        fresh = m.wait(lambda: m.chrome(
+            "return typeof gUnifiedExtensions?.renderLibreDuckExtensionsList === 'function';"), timeout=20)
+        check("after the reinstall the browser rebuilds its cache and runs the new interface",
+              bool(fresh) and not flag.exists(), f"flag left behind: {flag.exists()}")
+    finally:
+        if m:
+            m.quit()
+        try:
+            browser.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            browser.kill()
+
+
 def main():
     ap = argparse.ArgumentParser(description="LibreDuck end-to-end tests")
     ap.add_argument("--strict", action="store_true", help="test an install made with --strict")
@@ -546,6 +575,10 @@ def main():
         except subprocess.TimeoutExpired:
             browser.kill()
         server.shutdown()
+
+    try:
+        reinstall_check(home, env, port, args.strict)
+    finally:
         if not args.keep:
             shutil.rmtree(home, ignore_errors=True)
         else:

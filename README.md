@@ -72,6 +72,7 @@ If you have a `librewolf.overrides.cfg` (`~/.config/librewolf/librewolf/` in Lib
 ## How it works
 
 - `install.sh` makes `~/.local/lib/libreduck`: links to your LibreWolf's files, plus real copies of the launcher and the interface bundle (`browser/omni.ja`), which `tools/rebrand.py` renames to LibreDuck and gives the duck artwork. Firefox-based browsers read their name and artwork from the folder their launcher sits in, so this rebrands LibreDuck without touching LibreWolf.
+- The browser keeps a compiled copy of its interface in the profile and only throws it away when the LibreWolf version changes, so a LibreDuck update on the same LibreWolf would keep showing the old interface. `install.sh` leaves a `browser/.purgecaches` flag, and the next start rebuilds that cache (and deletes the flag).
 - The profile lives in `~/.config/libreduck/profile`; `profile/user.js` holds LibreDuck's settings.
 - `extension/` is the LibreDuck add-on: `bangs.js` (local bangs), `fire.js` / `popup.*` / `burn.*` (Fire Button, scopes, Fireproof sites, flame animation), `firewindow.js` (Fire Windows), `duckplayer*` / `yt-prompt.*` (Duck Player), `linkprotect.js` / `amp.js` (link & AMP protection), `newtab.*` (start page), `options.*` (settings), `sidebar.*` (Ask LibreDuck), and `background.js`.
 - Ollama refuses requests from browser add-ons by default. Instead of asking you to change Ollama's settings, LibreDuck adds a session rule that removes the add-on's `Origin` header from its own requests to `127.0.0.1:11434`, and from nothing else.
