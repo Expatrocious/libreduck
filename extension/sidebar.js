@@ -1,5 +1,5 @@
 "use strict";
-// Ask LibreDuck, the AI sidebar (the duck button in the address bar, or Ctrl+Shift+L). Three places to ask:
+// Ask LibreDuck, the AI sidebar (the Ask AI button on the toolbar, or Ctrl+Shift+L). Three places to ask:
 //  - Duck.ai: DuckDuckGo's private AI chat. Picking it turns the sidebar into duck.ai itself, with
 //    LibreDuck's bar added (duckai-sidebar.js); the background switches the sidebar's page;
 //  - This PC: a model in Ollama on 127.0.0.1, so nothing leaves the computer (this page);

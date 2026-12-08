@@ -202,6 +202,9 @@ def reinstall_check(home, env, port, strict):
         tabs = m.chrome("return gBrowser.tabs.map(t => t.linkedBrowser.currentURI.spec);")
         check("a restart restores the tabs without adding a blank one",
               bool(tabs) and "about:blank" not in tabs, str([t[-40:] for t in tabs]))
+        ask = m.chrome("""const ids = CustomizableUI.getWidgetIdsInArea("nav-bar");
+          return [ids[ids.indexOf("libreduck-ask-button") - 1], document.querySelectorAll("#libreduck-ask-button").length];""")
+        check("after a restart Ask AI is still right after the address bar, once", ask == ["urlbar-container", 1], str(ask))
     finally:
         if m:
             m.quit()
@@ -704,22 +707,33 @@ def main():
         time.sleep(0.5)
         m.resync()
 
-        # The AI sidebar. The duck in the address bar opens it, like the Duck.ai button in DuckDuckGo's
-        # browser. Duck.ai is the default: the sidebar becomes duck.ai itself, with LibreDuck's bar on it.
-        ask_button = 'const b = document.getElementById("pageAction-urlbar-libreduck_local"); return Boolean(b && !b.hidden);'
+        # The AI sidebar. The Ask AI button on the toolbar, right after the address bar, opens it on the
+        # right, like the Duck.ai button in DuckDuckGo's browser. Duck.ai is the default: the sidebar
+        # becomes duck.ai itself, with LibreDuck's bar on it.
         remember_main(m)
         helper_message(m, ext, {"type": "get-settings"})
-        m.go(f"{ext}/newtab.html")
-        m.wait(lambda: m.content("return document.readyState === 'complete';"))
-        on_start = m.wait(lambda: m.chrome(ask_button), timeout=10)
         m.go(f"{site}/article")
         m.wait(lambda: m.content("return document.title === 'Pond notes';"))
-        on_web = m.wait(lambda: m.chrome(ask_button), timeout=10)
-        check("the duck button (Ask LibreDuck) is in the address bar on web pages and the start page",
-              bool(on_start) and bool(on_web), f"start page: {on_start}, web page: {on_web}")
-        chrome_click(m, "#pageAction-urlbar-libreduck_local")
+        ask = in_main(m, """const b = w.document.getElementById("libreduck-ask-button");
+          const ids = CustomizableUI.getWidgetIdsInArea("nav-bar");
+          const text = b && b.querySelector(".toolbarbutton-text");
+          const r = b ? b.getBoundingClientRect() : { width: 0, height: 0 };
+          return { shown: Boolean(b && r.width > 0), width: Math.round(r.width), height: Math.round(r.height),
+            label: text && w.getComputedStyle(text).display !== "none" && text.getBoundingClientRect().width > 20 ? b.label : "",
+            after: ids[ids.indexOf(b ? b.id : "") - 1], old: Boolean(w.document.getElementById("pageAction-urlbar-libreduck_local")) };""")
+        check("the Ask AI button is on the toolbar right after the address bar, labeled and big",
+              ask["shown"] and ask["after"] == "urlbar-container" and ask["label"] == "Ask AI"
+              and ask["width"] >= 80 and ask["height"] >= 36, str(ask))
+        check("the small duck in the address bar is gone", ask["old"] is False, str(ask))
+        chrome_click(m, "#libreduck-ask-button")
         opened = m.wait(lambda: (lambda u: u if u.startswith("https://duck.ai/") else "")(sidebar_url(m)), timeout=15)
-        check("the duck button opens the sidebar on Duck.ai, DuckDuckGo's AI chat", bool(opened), sidebar_url(m) or "closed")
+        check("Ask AI opens the sidebar on Duck.ai, DuckDuckGo's AI chat", bool(opened), sidebar_url(m) or "closed")
+        side = in_main(m, """const box = w.document.getElementById("sidebar-box").getBoundingClientRect();
+          const b = w.document.getElementById("libreduck-ask-button");
+          return { left: Math.round(box.left), width: Math.round(box.width), window: w.innerWidth,
+                   pressed: b.hasAttribute("checked") && b.getAttribute("aria-pressed") === "true" };""")
+        check("the sidebar opens on the right", side["width"] > 0 and side["left"] > side["window"] / 2, str(side))
+        check("Ask AI looks pressed while the sidebar is open", side["pressed"], str(side))
         bar = m.wait(lambda: (lambda r: r if r and r.get("placed") else None)(
             helper_message(m, ext, {"type": "ai-bar-test"})), timeout=40, every=1)
         check("LibreDuck's bar sits on Duck.ai's question box", bool(bar), str(bar))
@@ -801,6 +815,14 @@ def main():
         else:
             print("SKIP  Ask (no Ollama model on 127.0.0.1:11434)")
         helper_message(m, ext, {"type": "ai-mode", "mode": "duckai"})
+        # Ask AI closes the sidebar again (opening it first if a step above closed it).
+        if not sidebar_url(m):
+            chrome_click(m, "#libreduck-ask-button")
+            m.wait(lambda: sidebar_url(m), timeout=15)
+        chrome_click(m, "#libreduck-ask-button")
+        closed = m.wait(lambda: in_main(m, """const b = w.document.getElementById("libreduck-ask-button");
+          return !w.SidebarController.isOpen && !b.hasAttribute("checked");"""), timeout=10)
+        check("Ask AI closes the sidebar again and stops looking pressed", bool(closed))
         in_main(m, f"""for (const x of Services.wm.getEnumerator("navigator:browser"))
             if (x.gBrowser.selectedBrowser.currentURI.spec.endsWith("{HELPER}")) x.close();
           w.SidebarController.hide(); return true;""")

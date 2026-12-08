@@ -218,20 +218,7 @@ function pressAiBar(press, fill) {
   });
 }
 
-// 4b. The duck in the address bar opens and closes the AI sidebar, like the Duck.ai button in
-// DuckDuckGo's browser. It shows on web pages by itself; the start page needs it switched on.
-browser.pageAction.onClicked.addListener(() => {
-  browser.sidebarAction.toggle();
-});
-function showAskButton(tab) {
-  if (tab && tab.url && tab.url.startsWith(START_PAGE)) {
-    browser.pageAction.show(tab.id).catch(() => {});
-  }
-}
-browser.tabs.onUpdated.addListener((tabId, change, tab) => {
-  if (change.url || change.status === "complete") showAskButton(tab);
-});
-browser.tabs.query({}).then((tabs) => tabs.forEach(showAskButton));
+// 4b. The Ask AI button on the toolbar (tools/rebrand.py) and Ctrl+Shift+L open the AI sidebar.
 
 browser.commands.onCommand.addListener((name) => {
   if (name === "new-fire-window") openFireWindow();

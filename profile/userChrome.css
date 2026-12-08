@@ -135,6 +135,66 @@ toolbar .toolbarbutton-1:not([disabled]):hover:active > :is(.toolbarbutton-icon,
   transform: scale(0.92);
 }
 
+/* The Ask AI button (tools/rebrand.py): a labeled pill right after the address bar, like the
+   Duck.ai button in DuckDuckGo's browser. Orange while the AI sidebar is open. */
+#libreduck-ask-button {
+  list-style-image: url("chrome://browser/skin/libreduck-ask.svg");
+}
+
+#nav-bar #libreduck-ask-button {
+  align-self: center;
+  gap: 8px;
+  height: 38px;
+  margin: 0 3px 0 6px !important;
+  padding: 0 15px 0 9px !important;
+  border: 1px solid rgba(222, 88, 51, 0.5) !important;
+  border-radius: 12px !important;
+  background: rgba(222, 88, 51, 0.14) !important;
+  color: #f0f0f4 !important;
+  transition: background-color 140ms var(--ld-ease), border-color 140ms var(--ld-ease), transform 120ms var(--ld-ease) !important;
+}
+
+#nav-bar #libreduck-ask-button:hover {
+  background: rgba(222, 88, 51, 0.26) !important;
+  border-color: rgba(222, 88, 51, 0.8) !important;
+}
+
+#nav-bar #libreduck-ask-button:hover:active {
+  transform: scale(0.96);
+}
+
+#nav-bar #libreduck-ask-button[checked] {
+  background: rgba(222, 88, 51, 0.36) !important;
+  border-color: #de5833 !important;
+}
+
+#nav-bar #libreduck-ask-button:focus-visible {
+  outline: 2px solid #de5833 !important;
+  outline-offset: 2px !important;
+}
+
+#nav-bar #libreduck-ask-button > .toolbarbutton-icon {
+  width: 24px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  transform: none !important;
+}
+
+#nav-bar #libreduck-ask-button > .toolbarbutton-text {
+  display: flex !important;
+  align-items: center;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: inherit !important;
+}
+
 /* Popups and menus: one rounded card, no square behind it. The panel element itself is a
    transparent window; only its content box is painted. */
 menupopup,
@@ -164,7 +224,8 @@ menupopup {
     transition-duration: 0s !important;
   }
 
-  toolbar .toolbarbutton-1:not([disabled]):hover:active > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
+  toolbar .toolbarbutton-1:not([disabled]):hover:active > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack),
+  #nav-bar #libreduck-ask-button:hover:active {
     transform: none;
   }
 }

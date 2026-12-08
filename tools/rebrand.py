@@ -713,6 +713,114 @@ def patch_extensions_panel(tree):
     css_path.write_text(css_path.read_text() + "\n" + EXTENSIONS_PANEL_CSS)
 
 
+# The Ask AI button: a toolbar button right after the address bar, like the Duck.ai button in
+# DuckDuckGo's browser. It opens and closes LibreDuck's AI sidebar (the add-on's sidebar_action),
+# and looks pressed while that sidebar is open. A module, so it is made once for the whole browser
+# and keeps no window alive; every window's startup asks for it.
+ASK_BUTTON_MODULE = r"""/* LibreDuck: the Ask AI button (written by tools/rebrand.py). */
+import { CustomizableUI } from "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs";
+
+const ID = "libreduck-ask-button";
+const SIDEBAR = "libreduck_local-sidebar-action";
+const PLACED = "libreduck.askButton.placed";
+let made = false;
+
+function isAskOpen(win) {
+  const sidebar = win.SidebarController;
+  return Boolean(sidebar && sidebar.isOpen && sidebar.currentID === SIDEBAR);
+}
+
+function show(node, open) {
+  node.toggleAttribute("checked", open);
+  node.setAttribute("aria-pressed", String(open));
+}
+
+export const LibreDuckAskButton = {
+  init() {
+    if (made) {
+      return;
+    }
+    made = true;
+    CustomizableUI.createWidget({
+      id: ID,
+      type: "button",
+      label: "Ask AI",
+      tooltiptext: "Ask AI: Duck.ai, the AI on this PC, or Claude (Ctrl+Shift+L)",
+      defaultArea: CustomizableUI.AREA_NAVBAR,
+      onCommand(event) {
+        // (ownerGlobal reads undefined from this module; the document's window doesn't.)
+        const win = event.target.ownerDocument.defaultView;
+        win.SidebarController?.toggle(SIDEBAR);
+      },
+      onCreated(node) {
+        const win = node.ownerDocument.defaultView;
+        const box = node.ownerDocument.getElementById("sidebar-box");
+        box?.addEventListener("sidebar-show", (e) => show(node, e.detail?.viewId === SIDEBAR));
+        box?.addEventListener("sidebar-hide", () => show(node, false));
+        try {
+          show(node, isAskOpen(win));
+        } catch (e) {
+          show(node, false);
+        }
+      },
+    });
+  },
+
+  // Once, when a window has finished starting (its toolbar is laid out by then): move the button
+  // from the end of the toolbar, where a new button goes, to right after the address bar. After
+  // that it stays wherever the user moves it, or off the toolbar if they remove it.
+  place() {
+    if (Services.prefs.getBoolPref(PLACED, false)) {
+      return;
+    }
+    const urlbar = CustomizableUI.getPlacementOfWidget("urlbar-container");
+    if (!urlbar || urlbar.area !== CustomizableUI.AREA_NAVBAR) {
+      return;
+    }
+    const ask = CustomizableUI.getPlacementOfWidget(ID);
+    if (!ask || ask.area === CustomizableUI.AREA_NAVBAR) {
+      CustomizableUI.addWidgetToArea(ID, CustomizableUI.AREA_NAVBAR, urlbar.position + 1);
+    }
+    Services.prefs.setBoolPref(PLACED, true);
+  },
+};
+"""
+
+
+def patch_ask_button(tree):
+    """Add the Ask AI toolbar button (see ASK_BUTTON_MODULE) and its icon."""
+    (tree / "modules/LibreDuckAskButton.sys.mjs").write_text(ASK_BUTTON_MODULE)
+    icon = Path(__file__).resolve().parent.parent / "extension/icons/ask.svg"
+    shutil.copyfile(icon, tree / "chrome/browser/skin/classic/browser/libreduck-ask.svg")
+    init_path = tree / "chrome/browser/content/browser/browser-init.js"
+    js = init_path.read_text()
+    js = must_replace(
+        js,
+        "  onBeforeInitialXULLayout() {\n",
+        "  onBeforeInitialXULLayout() {\n"
+        "    // LibreDuck: the Ask AI button on the toolbar (made once, before the first window draws).\n"
+        "    try {\n"
+        "      ChromeUtils.importESModule(\"resource:///modules/LibreDuckAskButton.sys.mjs\").LibreDuckAskButton.init();\n"
+        "    } catch (e) {\n"
+        "      console.error(\"LibreDuck Ask AI button\", e);\n"
+        "    }\n",
+        "browser-init.js onBeforeInitialXULLayout()",
+    )
+    js = must_replace(
+        js,
+        "    this._handleURIToLoad();\n",
+        "    this._handleURIToLoad();\n\n"
+        "    // LibreDuck: the first time, move the Ask AI button to right after the address bar.\n"
+        "    try {\n"
+        "      ChromeUtils.importESModule(\"resource:///modules/LibreDuckAskButton.sys.mjs\").LibreDuckAskButton.place();\n"
+        "    } catch (e) {\n"
+        "      console.error(\"LibreDuck Ask AI button\", e);\n"
+        "    }\n",
+        "browser-init.js _delayedStartup()",
+    )
+    init_path.write_text(js)
+
+
 def rebrand_jar(src, dest, icons, scratch):
     tree = scratch / "omni"
     tree.mkdir()
@@ -744,6 +852,7 @@ def rebrand_jar(src, dest, icons, scratch):
         images += 1
 
     patch_extensions_panel(tree)
+    patch_ask_button(tree)
 
     jar = scratch / "omni.ja"
     subprocess.run(["zip", "-q", "-0", "-r", "-X", "-D", str(jar), "."], cwd=tree, check=True)
@@ -786,9 +895,12 @@ def write_distribution(librewolf, out):
     policies["SupportMenu"] = {"Title": "LibreDuck on GitHub", "URL": REPO + "/issues", "AccessKey": "L"}
     (dist / "policies.json").write_text(json.dumps(data, indent=2) + "\n")
     (dist / "distribution.ini").write_text(
-        "[Global]\nid=libreduck\nversion=2.4\nabout=LibreDuck\n\n"
+        "[Global]\nid=libreduck\nversion=2.5\nabout=LibreDuck\n\n"
         "[Preferences]\napp.distributor=\"LibreDuck\"\napp.distributor.channel=libreduck\n"
-        "app.partner.libreduck=libreduck\n")
+        "app.partner.libreduck=libreduck\n"
+        # Sidebars open on the right, like DuckDuckGo's Duck.ai sidebar. A default, so the
+        # sidebar's own "Move sidebar to the left" still works and is remembered.
+        "sidebar.position_start=false\n")
 
 
 def main():

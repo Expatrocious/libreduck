@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "LibreDuck",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "description": "DuckDuckGo-style privacy with local bangs, Fire Button & Fireproof sites, Fire Windows, Duck Player, link protection, and an AI sidebar with Duck.ai, a local model or Claude.",
   "author": "Expatrocious",
   "homepage_url": "https://github.com/Expatrocious/libreduck",
@@ -45,14 +45,6 @@
     "default_title": "Fire Button (Alt+Shift+F)",
     "default_popup": "popup.html",
     "default_area": "navbar"
-  },
-  "page_action": {
-    "default_icon": "icons/ask.svg",
-    "default_title": "Ask LibreDuck: Duck.ai, local AI or Claude (Ctrl+Shift+L)",
-    "show_matches": [
-      "<all_urls>"
-    ],
-    "pinned": true
   },
   "commands": {
     "_execute_browser_action": {
