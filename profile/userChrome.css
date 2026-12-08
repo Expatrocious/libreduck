@@ -91,3 +91,183 @@ panel,
   background: #24232b !important;
   color: #f0f0f4 !important;
 }
+
+/* Chrome-style Extensions dropdown menu: pin/unpin + on/off toggles in place */
+#unified-extensions-view {
+  min-width: 360px !important;
+}
+
+#unified-extensions-view[data-ld-has-extensions] :is(
+  #overflowed-extensions-list,
+  #unified-extensions-area,
+  .unified-extensions-list,
+  #unified-extensions-empty-state
+) {
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+#libreduck-extensions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 6px 6px;
+}
+
+.ld-ext-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  transition: background-color 120ms ease;
+}
+
+.ld-ext-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ld-ext-main {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 4px;
+  border-radius: 8px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.ld-ext-main:disabled,
+.ld-ext-row.is-off .ld-ext-main {
+  cursor: default;
+}
+
+.ld-ext-icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  object-fit: contain;
+  transition: opacity 120ms ease, filter 120ms ease;
+}
+
+.ld-ext-row.is-off .ld-ext-icon {
+  opacity: 0.42;
+  filter: grayscale(1);
+}
+
+.ld-ext-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.ld-ext-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #f0f0f4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ld-ext-row.is-off .ld-ext-name {
+  color: rgba(240, 240, 244, 0.55);
+}
+
+.ld-ext-sub {
+  font-size: 11px;
+  color: rgba(240, 240, 244, 0.52);
+  line-height: 1.2;
+}
+
+.ld-ext-pin {
+  appearance: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(240, 240, 244, 0.56);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.ld-ext-pin:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+  color: #f0f0f4;
+}
+
+.ld-ext-pin.is-pinned {
+  color: #de5833;
+  background: rgba(222, 88, 51, 0.14);
+  border-color: rgba(222, 88, 51, 0.34);
+}
+
+.ld-ext-pin.is-pinned:hover:not(:disabled) {
+  background: rgba(222, 88, 51, 0.22);
+}
+
+.ld-ext-pin:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.ld-ext-toggle {
+  appearance: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.14);
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.ld-ext-toggle.is-on {
+  background: #de5833;
+  border-color: #de5833;
+}
+
+.ld-ext-toggle:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ld-ext-toggle-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  transition: transform 140ms ease;
+  pointer-events: none;
+}
+
+.ld-ext-toggle.is-on .ld-ext-toggle-knob {
+  transform: translateX(16px);
+}

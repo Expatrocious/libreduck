@@ -170,22 +170,27 @@ async function historyHosts() {
 }
 
 // ---------- private-window fire ----------
-async function burnPrivate() {
-  const wins = await browser.windows.getAll();
+async function burnPrivate(windowId) {
+  const wins = await browser.windows.getAll({ populate: true });
   const privateWins = wins.filter((w) => w.incognito);
-  const hasNormal = wins.some((w) => !w.incognito);
+  if (!privateWins.length) return { burnTabId: null };
 
-  if (hasNormal) {
-    // Closing every private window makes the browser throw away the whole private session.
-    for (const w of privateWins) await safely("close private window", () => browser.windows.remove(w.id));
-    await new Promise((r) => setTimeout(r, 400));
-    const w = await browser.windows.create({ incognito: true, url: browser.runtime.getURL("burn.html") });
-    return { burnTabId: w.tabs[0].id };
+  const targetWin = privateWins.find((w) => w.id === windowId) || privateWins[0];
+  // Play the purple fire animation inside the active incognito window first.
+  const burnTab = await openBurnTab(targetWin.id);
+
+  // Immediately close any other incognito windows and all other incognito tabs.
+  for (const pw of privateWins) {
+    if (pw.id !== targetWin.id) {
+      await safely("close private window", () => browser.windows.remove(pw.id));
+    }
+  }
+  const otherTabIds = (targetWin.tabs || []).map((t) => t.id).filter((id) => id !== burnTab.id);
+  if (otherTabIds.length) {
+    await safely("close private tabs", () => browser.tabs.remove(otherTabIds));
   }
 
-  // Only private windows are open: open a fresh one first so the browser does not quit, then wipe.
-  const w = await browser.windows.create({ incognito: true, url: browser.runtime.getURL("burn.html") });
-  for (const old of privateWins) await safely("close private window", () => browser.windows.remove(old.id));
+  // Erase private session cookies, storage, cache, and closed-tab history while flames play.
   const cookies = await allCookies(PRIVATE_STORE);
   await Promise.all(cookies.map(removeCookie));
   for (const type of ["cookies", "localStorage", "indexedDB", "serviceWorkers", "cache"]) {
@@ -194,6 +199,6 @@ async function burnPrivate() {
     );
   }
   await forgetClosed(true);
-  return { burnTabId: w.tabs[0].id };
+  return { burnTabId: burnTab.id, privateWindowId: targetWin.id };
 }
 

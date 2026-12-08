@@ -57,6 +57,9 @@ user_pref("extensions.autoDisableScopes", 0);
 user_pref("extensions.enabledScopes", 15);
 user_pref("xpinstall.signatures.required", false);
 
+// Always show the Chrome-style Extensions button on the top toolbar.
+user_pref("extensions.unifiedExtensions.button.always_visible", true);
+
 // Dark browser, dark pages, and bigger toolbar buttons (userChrome.css).
 user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 user_pref("ui.systemUsesDarkTheme", 1);

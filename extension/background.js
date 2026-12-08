@@ -51,7 +51,7 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
         extraHosts = await historyHosts();
       }
       let job;
-      if (msg.private) job = burnPrivate();
+      if (msg.private) job = burnPrivate(msg.windowId);
       else if (msg.scope === "fire-window") job = browser.windows.remove(msg.windowId);
       else job = burnNormal(msg.scope, msg.windowId);
       const done = job.then(async (r) => {
@@ -69,13 +69,22 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
       if (lastBurn) await safely("wait", () => lastBurn);
       return { done: true };
     case "burn-finished": {
-      // Replace the animation tab with a normal new tab.
       const tab = sender.tab;
       if (tab) {
-        const others = (await browser.tabs.query({ windowId: tab.windowId })).filter((t) => t.id !== tab.id);
-        if (!others.some((t) => !t.pinned)) await browser.tabs.create({ windowId: tab.windowId, active: true });
-        await safely("close burn tab", () => browser.tabs.remove(tab.id));
-        await forgetClosed(!!tab.incognito);
+        if (tab.incognito) {
+          // Incognito burn: once the fire animation finishes, close all incognito tabs and the whole incognito window.
+          const privateWins = (await browser.windows.getAll()).filter((w) => w.incognito);
+          for (const pw of privateWins) {
+            await safely("close private window", () => browser.windows.remove(pw.id));
+          }
+          await forgetClosed(true);
+        } else {
+          // Normal window: replace the animation tab with a normal new tab.
+          const others = (await browser.tabs.query({ windowId: tab.windowId })).filter((t) => t.id !== tab.id);
+          if (!others.some((t) => !t.pinned)) await browser.tabs.create({ windowId: tab.windowId, active: true });
+          await safely("close burn tab", () => browser.tabs.remove(tab.id));
+          await forgetClosed(false);
+        }
       }
       return { ok: true };
     }

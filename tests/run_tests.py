@@ -358,6 +358,144 @@ def main():
         storage = m.wait(lambda: (lambda t: t if t.startswith("ls=") else "")(m.content("return document.title;")))
         check("fire wiped non-fireproof site storage", storage.startswith("ls=null"), storage)
 
+        # Incognito Fire Button: plays fire animation inside incognito window, then closes all incognito tabs & window.
+        m.use("content")
+        normal_handles = set(m.cmd("WebDriver:GetWindowHandles"))
+        m.chrome(f"""
+          openTrustedLinkIn("{site}/set", "window", {{ private: true }});
+          return true;""")
+        priv_ready = m.wait(lambda: m.chrome(f"""
+          const pws = [...Services.wm.getEnumerator("navigator:browser")].filter(w => PrivateBrowsingUtils.isWindowPrivate(w));
+          if (!pws.length || !pws[0].gBrowser || !pws[0].gBrowserInit?.delayedStartupFinished) return 0;
+          if (pws[0].gBrowser.tabs.length < 3) {{
+            pws[0].gBrowser.addTrustedTab("{site}/article");
+            pws[0].gBrowser.selectedTab = pws[0].gBrowser.addTrustedTab("{ext}/popup.html");
+          }}
+          const spec = pws[0].gBrowser.selectedBrowser?.currentURI?.spec || "";
+          return (pws[0].gBrowser.tabs.length >= 3 && spec.endsWith("/popup.html")) ? pws[0].gBrowser.tabs.length : 0;"""),
+                            timeout=15, every=0.25)
+        check("incognito window opened with multiple tabs", priv_ready >= 3, f"incognito tabs={priv_ready}")
+        m.use("content")
+        priv_handles = [h for h in m.cmd("WebDriver:GetWindowHandles") if h not in normal_handles]
+        for h in reversed(priv_handles):
+            m.cmd("WebDriver:SwitchToWindow", {"handle": h, "focus": True})
+            if (m.content("return location.href;") or "").endswith("/popup.html"):
+                break
+        m.wait(lambda: m.content("return document.readyState === 'complete' && Boolean(document.getElementById('burn'));"),
+               timeout=10, every=0.2)
+        m.content("document.getElementById('burn').click(); return true;")
+        m.cmd("WebDriver:SwitchToWindow", {"handle": next(iter(normal_handles)), "focus": True})
+        priv_anim = m.wait(lambda: m.chrome("""
+          const pw = [...Services.wm.getEnumerator("navigator:browser")].find(w => PrivateBrowsingUtils.isWindowPrivate(w));
+          if (!pw || !pw.gBrowser) return "";
+          const spec = pw.gBrowser.selectedBrowser?.currentURI?.spec || "";
+          return (spec.endsWith("/burn.html") && pw.gBrowser.tabs.length === 1) ? spec : "";"""),
+                           timeout=8, every=0.1)
+        check("incognito Fire Button plays burn.html animation and closes other incognito tabs",
+              bool(priv_anim), priv_anim)
+        priv_closed = m.wait(lambda: m.chrome("""
+          return [...Services.wm.getEnumerator("navigator:browser")].filter(w => PrivateBrowsingUtils.isWindowPrivate(w)).length === 0;"""),
+                             timeout=12, every=0.2)
+        normal_alive = m.chrome("""
+          return [...Services.wm.getEnumerator("navigator:browser")].filter(w => !PrivateBrowsingUtils.isWindowPrivate(w)).length;""")
+        check("incognito window closes completely after fire animation finishes",
+              bool(priv_closed) and normal_alive >= 1, f"normalWindows={normal_alive}")
+        m.resync()
+
+        # Chrome-style Extensions button: opens dropdown in place (even when all extensions are pinned),
+        # pins/unpins toolbar buttons, and toggles extensions off/on without navigating to about:addons.
+        m.go(f"{site}/article")
+        m.wait(lambda: m.content("return document.title === 'Pond notes';"))
+        ext_btn_visible = m.chrome("""
+          const btn = document.getElementById("unified-extensions-button");
+          return Boolean(btn && !btn.hidden);""")
+        check("Extensions button is visible on the top toolbar", bool(ext_btn_visible))
+
+        m.chrome("""
+          // Ensure every active extension with a widget starts pinned to nav-bar to test the no-redirect guarantee.
+          for (const p of gUnifiedExtensions.getActivePolicies()) {
+            const ba = gUnifiedExtensions.browserActionFor(p);
+            if (ba?.id) gUnifiedExtensions.pinToToolbar(ba.id, true);
+          }
+          return gUnifiedExtensions.togglePanel();""")
+        panel_rows = m.wait(lambda: m.chrome("""
+          const panel = document.getElementById("unified-extensions-panel");
+          const rows = document.querySelectorAll("#libreduck-extensions-list .ld-ext-row");
+          return (panel && (panel.state === "open" || panel.state === "showing") && rows.length > 0) ? rows.length : 0;"""),
+                            timeout=10, every=0.2)
+        tabs_urls = m.chrome("return gBrowser.tabs.map(t => t.linkedBrowser.currentURI.spec);")
+        check("Extensions button opens Chrome-style dropdown in place without opening about:addons",
+              panel_rows >= 1 and not any("about:addons" in u for u in tabs_urls),
+              f"rows={panel_rows}, url={url_now()}")
+
+        pin_test = m.chrome("""
+          return (async () => {
+            const wid = gUnifiedExtensions._widgetIdForAddonId("libreduck@local");
+            const before = CustomizableUI.getPlacementOfWidget(wid)?.area;
+            document.querySelector('#libreduck-extensions-list .ld-ext-pin[data-extension-id="libreduck@local"]').click();
+            await new Promise(r => setTimeout(r, 80));
+            const unpinnedBtn = document.querySelector('#libreduck-extensions-list .ld-ext-pin[data-extension-id="libreduck@local"]');
+            const unpinned = CustomizableUI.getPlacementOfWidget(wid)?.area;
+            const unpinnedPressed = unpinnedBtn?.getAttribute("aria-pressed");
+            unpinnedBtn.click();
+            await new Promise(r => setTimeout(r, 80));
+            const repinnedBtn = document.querySelector('#libreduck-extensions-list .ld-ext-pin[data-extension-id="libreduck@local"]');
+            const repinned = CustomizableUI.getPlacementOfWidget(wid)?.area;
+            const repinnedPressed = repinnedBtn?.getAttribute("aria-pressed");
+            return {
+              before,
+              unpinned,
+              unpinnedPressed,
+              repinned,
+              repinnedPressed,
+              panelState: document.getElementById("unified-extensions-panel")?.state,
+            };
+          })();""")
+        check("Extensions dropdown pins and unpins toolbar buttons in place",
+              pin_test["before"] == "nav-bar"
+              and pin_test["unpinned"] == "unified-extensions-area"
+              and pin_test["unpinnedPressed"] == "false"
+              and pin_test["repinned"] == "nav-bar"
+              and pin_test["repinnedPressed"] == "true"
+              and pin_test["panelState"] in ("open", "showing"),
+              str(pin_test))
+
+        target_ext_id = m.chrome("""
+          return (async () => {
+            const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+            const ubo = await AddonManager.getAddonByID("uBlock0@raymondhill.net");
+            return (ubo && ubo.isActive) ? "uBlock0@raymondhill.net" : "libreduck@local";
+          })();""")
+        m.chrome(f"""
+          document.querySelector('#libreduck-extensions-list .ld-ext-toggle[data-extension-id="{target_ext_id}"]').click();
+          return true;""")
+        toggled_off = m.wait(lambda: m.chrome(f"""
+          return (async () => {{
+            const {{ AddonManager }} = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+            const a = await AddonManager.getAddonByID("{target_ext_id}");
+            const sw = document.querySelector('#libreduck-extensions-list .ld-ext-toggle[data-extension-id="{target_ext_id}"]');
+            return Boolean(a && !a.isActive && a.userDisabled && sw && sw.getAttribute("aria-checked") === "false");
+          }})();"""), timeout=10, every=0.2)
+        m.chrome(f"""
+          document.querySelector('#libreduck-extensions-list .ld-ext-toggle[data-extension-id="{target_ext_id}"]').click();
+          return true;""")
+        toggled_on = m.wait(lambda: m.chrome(f"""
+          return (async () => {{
+            const {{ AddonManager }} = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+            const a = await AddonManager.getAddonByID("{target_ext_id}");
+            const sw = document.querySelector('#libreduck-extensions-list .ld-ext-toggle[data-extension-id="{target_ext_id}"]');
+            return Boolean(a && a.isActive && !a.userDisabled && sw && sw.getAttribute("aria-checked") === "true");
+          }})();"""), timeout=10, every=0.2)
+        still_on_article = url_now() == f"{site}/article" and not any(
+            "about:addons" in u for u in m.chrome("return gBrowser.tabs.map(t => t.linkedBrowser.currentURI.spec);")
+        )
+        m.chrome("if (gUnifiedExtensions.isPanelOpen()) PanelMultiView.hidePopup(gUnifiedExtensions.panel); return true;")
+        check("Extensions dropdown toggles extensions off and on in place without leaving the page",
+              bool(toggled_off) and bool(toggled_on) and still_on_article,
+              f"ext={target_ext_id}, off={toggled_off}, on={toggled_on}")
+        time.sleep(0.5)
+        m.resync()
+
         # Ask LibreDuck: local Ollama model + Claude sidebar option present.
         m.new_tab(f"{ext}/sidebar.html")
         m.wait(lambda: m.content("return document.readyState === 'complete';"))
