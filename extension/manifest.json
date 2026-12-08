@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "LibreDuck",
-  "version": "2.4.0",
-  "description": "DuckDuckGo-style privacy with local bangs, Fire Button & Fireproof sites, Fire Windows, Duck Player, link protection, and a local AI page assistant.",
+  "version": "2.5.0",
+  "description": "DuckDuckGo-style privacy with local bangs, Fire Button & Fireproof sites, Fire Windows, Duck Player, link protection, and an AI sidebar with Duck.ai, a local model or Claude.",
   "author": "Expatrocious",
   "homepage_url": "https://github.com/Expatrocious/libreduck",
   "browser_specific_settings": {
@@ -32,6 +32,7 @@
     "scripts": [
       "bangs.js",
       "util.js",
+      "page.js",
       "fire.js",
       "firewindow.js",
       "duckplayer.js",
@@ -44,6 +45,14 @@
     "default_title": "Fire Button (Alt+Shift+F)",
     "default_popup": "popup.html",
     "default_area": "navbar"
+  },
+  "page_action": {
+    "default_icon": "icons/ask.svg",
+    "default_title": "Ask LibreDuck: Duck.ai, local AI or Claude (Ctrl+Shift+L)",
+    "show_matches": [
+      "<all_urls>"
+    ],
+    "pinned": true
   },
   "commands": {
     "_execute_browser_action": {
@@ -62,7 +71,7 @@
       "suggested_key": {
         "default": "Ctrl+Shift+L"
       },
-      "description": "Ask LibreDuck about the open page"
+      "description": "Open or close the AI sidebar (Duck.ai, local AI or Claude)"
     }
   },
   "chrome_url_overrides": {
@@ -71,7 +80,7 @@
   "sidebar_action": {
     "default_title": "Ask LibreDuck",
     "default_panel": "sidebar.html",
-    "default_icon": "icons/libreduck.svg",
+    "default_icon": "icons/ask.svg",
     "open_at_install": false
   },
   "content_scripts": [
@@ -96,6 +105,16 @@
         "amp.js"
       ],
       "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://duck.ai/*"
+      ],
+      "js": [
+        "page.js",
+        "duckai-sidebar.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [

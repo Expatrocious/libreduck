@@ -74,9 +74,11 @@ async function removeHistoryForHosts(hosts) {
   );
 }
 
-async function forgetClosed(privateOnly) {
+// Forget recently closed tabs and windows (only those closed after `since`, when given).
+async function forgetClosed(privateOnly, since = 0) {
   const closed = (await safely("sessions", () => browser.sessions.getRecentlyClosed())) || [];
   for (const s of closed) {
+    if (since && (s.lastModified || 0) < since) continue;
     if (s.tab && !!s.tab.incognito === privateOnly) {
       await safely("forgetClosedTab", () => browser.sessions.forgetClosedTab(s.tab.windowId, s.tab.sessionId));
     } else if (s.window && !!s.window.incognito === privateOnly) {
@@ -90,8 +92,16 @@ async function openBurnTab(windowId) {
 }
 
 // ---------- normal-window fire ----------
-async function burnNormal(scope, windowId) {
+// scope: "tab", "window" or "everything". since (ms, optional): with "everything", clear only the
+// time since then, like DuckDuckGo's "Last hour" ... "Last 4 weeks".
+async function burnNormal(scope, windowId, since = 0) {
   const fireproof = await getFireproof();
+  if (scope !== "everything") since = 0;
+  // The sites opened in the time range, read before their history goes.
+  const recentHosts = since
+    ? [...new Set((await browser.history.search({ text: "", startTime: since, maxResults: 1000000 }))
+        .map((i) => hostPortOf(i.url)).filter(Boolean))]
+    : [];
   const win = await browser.windows.get(windowId, { populate: true });
   const everyWin = await browser.windows.getAll({ populate: true });
   const allWins = everyWin.filter((w) => !w.incognito);
@@ -121,7 +131,27 @@ async function burnNormal(scope, windowId) {
   }
   await safely("tabs.remove", () => browser.tabs.remove(tabsToClose.map((t) => t.id).filter((id) => id !== burnTab.id)));
 
-  if (scope === "everything") {
+  if (since) {
+    // History, downloads and form data from the time range. The cache can't be split by time: all of it.
+    for (const type of ["history", "downloads", "formData"]) {
+      await safely(type, () => browser.browsingData.remove({ since }, { [type]: true }));
+    }
+    await safely("cache", () => browser.browsingData.remove({}, { cache: true }));
+    // Cookies set in the time range, except Fireproof sites'.
+    for (const storeId of await normalStoreIds()) {
+      const hostnames = [...new Set((await allCookies(storeId)).map((c) => c.domain.replace(/^\./, "")))]
+        .filter((h) => !isFireproof(h, fireproof));
+      if (hostnames.length) {
+        await safely("cookies since", () =>
+          browser.browsingData.remove({ since, hostnames, cookieStoreId: storeId }, { cookies: true }));
+      }
+    }
+    // Sites opened in the time range forget you (cookies and site storage), unless they're Fireproof.
+    const targets = recentHosts.filter((h) => !isFireproof(h, fireproof));
+    const targetSites = new Set(targets.map((h) => siteOf(h.replace(/:\d+$/, ""))));
+    await removeNormalCookies((host) => targetSites.has(siteOf(host)) && !isFireproof(host, fireproof));
+    await removeStorageForHosts(targets);
+  } else if (scope === "everything") {
     // Gather existing cookie hosts BEFORE deleting cookies, in case Fireproof sites need per-host storage cleanup.
     const cookieHosts = new Set(tabHostPorts);
     if (fireproof.length > 0) {
@@ -158,7 +188,7 @@ async function burnNormal(scope, windowId) {
     await removeHistoryForHosts(tabHosts);
   }
 
-  await forgetClosed(false);
+  await forgetClosed(false, since);
   if (scope === "everything") await forgetClosed(true);
   return { burnTabId: burnTab.id, closedPrivateWindows: scope === "everything" ? privateWins.length : 0 };
 }

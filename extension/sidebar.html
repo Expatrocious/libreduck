@@ -5,26 +5,64 @@
 <title>Ask LibreDuck</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body class="sidebar">
-<header><img src="icons/libreduck.svg" width="24" height="24" alt=""><b>Ask LibreDuck</b></header>
-<p id="page" class="muted">Open a page, then ask.</p>
-<textarea id="question" rows="3" placeholder="Ask about this page, or leave it empty for a summary"></textarea>
-<button id="ask">Ask</button>
-<div id="out" aria-live="polite"></div>
-<footer>
-  <label class="muted small" for="engine">Where to ask</label>
-<select id="engine">
-  <option value="local">Local model on this computer</option>
-  <option value="claude">Claude sidebar (your Claude account)</option>
-</select>
-<p id="claude-note" class="muted small" hidden>Claude runs in a side window on claude.ai. The page text is copied so you can paste it there. It leaves this computer. The local model does not.</p>
-  <select id="model"></select>
-  <p class="muted small">The page text goes to the model on this computer (127.0.0.1) and nowhere else.</p>
-  <div id="cloud" hidden>
-    <p class="small">No AI model is running on this computer. Install <a href="https://ollama.com" target="_blank" rel="noreferrer">Ollama</a> and run <code>ollama pull qwen3:8b</code>. Or use Duck.ai: your question goes to DuckDuckGo and an AI provider, the page doesn't.</p>
-    <button id="duckai" class="ghost">Ask Duck.ai instead</button>
+<body class="sidebar" data-mode="local">
+<header class="top">
+  <img class="logo" src="icons/libreduck.svg" width="24" height="24" alt="LibreDuck">
+  <div class="seg" role="tablist" aria-label="Which AI to ask">
+    <button role="tab" id="tab-duckai" data-mode="duckai" aria-selected="false" title="Duck.ai, DuckDuckGo's private AI chat">Duck.ai</button>
+    <button role="tab" id="tab-local" data-mode="local" aria-selected="true" title="A model running on this computer">This PC</button>
+    <button role="tab" id="tab-claude" data-mode="claude" aria-selected="false" title="Claude, with your Claude account">Claude</button>
   </div>
-</footer>
+  <button id="newChat" class="icon-btn" title="New chat" aria-label="New chat">
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+  </button>
+</header>
+
+<section class="context" aria-label="The open page">
+  <div class="page">
+    <svg class="page-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 1.75h5.5L12.5 4.75v9.5h-8.5z"/><path d="M9.25 1.75v3.25h3.25"/></svg>
+    <span id="page" class="page-title">Open a page, then ask.</span>
+  </div>
+  <div class="chips">
+    <button class="chip" id="summarize">Summarize this page</button>
+    <button class="chip" id="shot" title="Attach a picture of what's on screen in this tab">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 5.25h2.5L5.75 3.5h4.5l1.25 1.75H14v7.25H2z"/><circle cx="8" cy="8.75" r="2.25"/></svg>Screenshot</button>
+    <button class="chip toggle" id="usePage" aria-pressed="true" title="Answer from the open page">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3.5 8.25 3 3 6-6.5"/></svg>Use this page</button>
+  </div>
+  <form id="askForm" class="ask-row">
+    <input id="question" type="text" autocomplete="off" placeholder="Ask about this page">
+    <button id="ask" type="submit" class="send" aria-label="Ask">
+      <svg class="go" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg>
+      <svg class="stop" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>
+    </button>
+  </form>
+  <p id="status" class="status small" role="status" aria-live="polite"></p>
+</section>
+
+<!-- This computer: a model running in Ollama on 127.0.0.1. -->
+<section id="local" class="pane" data-pane="local">
+  <div id="log" class="log" aria-live="polite"></div>
+  <div id="cloud" class="empty" hidden>
+    <p>No AI model is running on this computer. Install <a href="https://ollama.com" target="_blank" rel="noreferrer">Ollama</a> and run <code>ollama pull qwen3:8b</code>, or use Duck.ai.</p>
+    <button id="useDuck" class="ghost">Use Duck.ai instead</button>
+  </div>
+  <footer class="local-foot">
+    <label class="muted small" for="model">Model on this computer</label>
+    <select id="model"></select>
+    <p class="note small">Everything stays on this computer (127.0.0.1).</p>
+  </footer>
+</section>
+
+<!-- Claude: claude.ai with your own account, in a window beside this one. -->
+<section id="claude" class="pane" data-pane="claude" hidden>
+  <div class="empty">
+    <p>Claude opens in a narrow window beside this one, signed in with your Claude account. LibreDuck copies the page (or your question with it) so you can paste it there.</p>
+    <button id="openClaude">Open Claude</button>
+    <p class="note small">The page leaves this computer once you paste it. Firefox's own Claude sidebar is on <kbd>Ctrl+Alt+X</kbd>.</p>
+  </div>
+</section>
+<script src="page.js"></script>
 <script src="sidebar.js"></script>
 </body>
 </html>

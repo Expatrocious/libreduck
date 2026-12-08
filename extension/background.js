@@ -1,6 +1,6 @@
 "use strict";
 // LibreDuck background: local bangs, local AI Ollama bridge, Fire Button, Fire Windows,
-// Duck Player, link protection, toolbar icon painter, and start page routing.
+// Duck Player, link protection, toolbar icon painter, start page routing, and the AI sidebar.
 
 // 1. Bangs: catch searches before they leave the browser and redirect locally.
 browser.webRequest.onBeforeRequest.addListener(
@@ -42,18 +42,28 @@ browser.tabs.query({}).then((tabs) => tabs.forEach(showStartPage));
 // 4. Message router: Fire Button, Fire Windows, Fireproof sites, settings, and Duck Player.
 let lastBurn = null;
 
-browser.runtime.onMessage.addListener(async (msg, sender) => {
-  if (msg.type && msg.type.startsWith("dp-")) return duckPlayerMessage(msg, sender);
+// Answer only the messages handled here, so other LibreDuck pages (the sidebar) can answer theirs.
+const ROUTED = new Set(["burn", "burn-status", "burn-finished", "open-fire-window", "is-fire-window", "get-settings",
+  "set-settings", "get-fireproof", "toggle-fireproof", "remove-fireproof", "site-of",
+  "ai-mode", "ai-where", "ai-page", "ai-shot", "ai-bar-test"]);
+browser.runtime.onMessage.addListener((msg, sender) => {
+  if (!msg || typeof msg.type !== "string") return undefined;
+  if (msg.type.startsWith("dp-") || ROUTED.has(msg.type)) return route(msg, sender);
+  return undefined;
+});
+
+async function route(msg, sender) {
+  if (msg.type.startsWith("dp-")) return duckPlayerMessage(msg, sender);
   switch (msg.type) {
     case "burn": {
       let extraHosts = [];
-      if (!msg.private && msg.scope === "everything" && (await getFireproof()).length) {
+      if (!msg.private && msg.scope === "everything" && !msg.since && (await getFireproof()).length) {
         extraHosts = await historyHosts();
       }
       let job;
       if (msg.private) job = burnPrivate(msg.windowId);
       else if (msg.scope === "fire-window") job = browser.windows.remove(msg.windowId);
-      else job = burnNormal(msg.scope, msg.windowId);
+      else job = burnNormal(msg.scope, msg.windowId, msg.since || 0);
       const done = job.then(async (r) => {
         if (extraHosts.length) {
           const fireproof = await getFireproof();
@@ -113,8 +123,115 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
     }
     case "site-of":
       return siteOf(hostOf(msg.url));
+    case "ai-mode":
+      return setAiMode(msg.mode);
+    case "ai-where":
+      // Duck.ai's LibreDuck bar shows only in the sidebar, which isn't a tab.
+      return { sidebar: !sender.tab, duck: await duckMark() };
+    case "ai-page":
+      try {
+        return { page: await readTab(await aiTab()) };
+      } catch (e) {
+        return { error: e.message };
+      }
+    case "ai-shot":
+      try {
+        const win = await aiWindow();
+        return { dataUrl: await browser.tabs.captureVisibleTab(win.id, { format: "jpeg", quality: 85 }) };
+      } catch (e) {
+        return { error: "LibreDuck can't take a picture of this tab." };
+      }
+    case "ai-bar-test":
+      if (!sender.url || !sender.url.startsWith(browser.runtime.getURL(""))) return null;
+      return pressAiBar(msg.press, msg.fill);
   }
+}
+
+// ---------- AI sidebar ----------
+// Duck.ai opens as the sidebar's own page, so it runs as itself (as in a tab); duckai-sidebar.js adds
+// LibreDuck's bar to it. The AI on this PC and Claude live on LibreDuck's sidebar.html.
+const AI_MODES = ["duckai", "local", "claude"];
+const DUCK_AI_PANEL = "https://duck.ai/";
+async function setAiMode(mode) {
+  if (!AI_MODES.includes(mode)) mode = "duckai";
+  await browser.storage.local.set({ aiMode: mode });
+  await browser.sidebarAction.setPanel({
+    panel: mode === "duckai" ? DUCK_AI_PANEL : browser.runtime.getURL("sidebar.html")
+  });
+  return { mode };
+}
+browser.storage.local.get("aiMode").then(({ aiMode }) => setAiMode(aiMode || "duckai"));
+
+// The window whose sidebar is asking: the focused one if its sidebar is open, else any with it open.
+async function aiWindow() {
+  const focused = await safely("last focused", () => browser.windows.getLastFocused({ windowTypes: ["normal"] }));
+  if (focused && (await safely("isOpen", () => browser.sidebarAction.isOpen({ windowId: focused.id })))) return focused;
+  for (const w of await browser.windows.getAll({ windowTypes: ["normal"] })) {
+    if (await safely("isOpen", () => browser.sidebarAction.isOpen({ windowId: w.id }))) return w;
+  }
+  return focused;
+}
+async function aiTab() {
+  const win = await aiWindow();
+  if (!win) return null;
+  const [tab] = await browser.tabs.query({ active: true, windowId: win.id });
+  return tab || null;
+}
+
+let duckMarkUrl = "";
+async function duckMark() {
+  if (!duckMarkUrl) {
+    const blob = await (await fetch(browser.runtime.getURL("icons/duck-48.png"))).blob();
+    duckMarkUrl = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => resolve("");
+      reader.readAsDataURL(blob);
+    });
+  }
+  return duckMarkUrl;
+}
+
+// Duck.ai's bar keeps a line open to here, so the end-to-end tests can press its buttons.
+const aiBars = new Set();
+browser.runtime.onConnect.addListener((port) => {
+  if (port.name !== "ai-bar" || port.sender.tab) return;
+  aiBars.add(port);
+  port.onDisconnect.addListener(() => aiBars.delete(port));
 });
+let barCalls = 0;
+function pressAiBar(press, fill) {
+  const [port] = [...aiBars].slice(-1);
+  if (!port) return Promise.resolve({ ok: false, error: "no Duck.ai bar" });
+  const id = ++barCalls;
+  return new Promise((resolve) => {
+    const done = (reply) => {
+      if (reply.id !== id) return;
+      port.onMessage.removeListener(done);
+      resolve(reply);
+    };
+    port.onMessage.addListener(done);
+    // Switching to another AI replaces Duck.ai in the sidebar, so the bar goes before it can answer.
+    port.onDisconnect.addListener(() => resolve({ ok: true, left: true }));
+    port.postMessage({ id, press, fill });
+    setTimeout(() => resolve({ ok: false, error: "the Duck.ai bar didn't answer" }), 40000);
+  });
+}
+
+// 4b. The duck in the address bar opens and closes the AI sidebar, like the Duck.ai button in
+// DuckDuckGo's browser. It shows on web pages by itself; the start page needs it switched on.
+browser.pageAction.onClicked.addListener(() => {
+  browser.sidebarAction.toggle();
+});
+function showAskButton(tab) {
+  if (tab && tab.url && tab.url.startsWith(START_PAGE)) {
+    browser.pageAction.show(tab.id).catch(() => {});
+  }
+}
+browser.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (change.url || change.status === "complete") showAskButton(tab);
+});
+browser.tabs.query({}).then((tabs) => tabs.forEach(showAskButton));
 
 browser.commands.onCommand.addListener((name) => {
   if (name === "new-fire-window") openFireWindow();

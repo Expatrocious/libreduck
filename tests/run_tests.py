@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """End-to-end tests for LibreDuck. Installs LibreDuck into a throwaway home folder, starts it
 headless (no window appears), and checks the real thing: the name, the add-on, the start page,
-bangs, Fire Button scopes, Fireproof sites, private-window burning, Fire Windows, link protection,
-options, and Ask. Your own LibreDuck and its profile are never touched.
+bangs, Fire Button scopes and time ranges, Fireproof sites, private-window burning, Fire Windows, link
+protection, options, and the AI sidebar (Duck.ai, the AI on this PC, Claude). Your own LibreDuck and
+its profile are never touched.
 
 usage: python3 tests/run_tests.py [--strict] [--keep] [--screenshots DIR]
-Needs LibreWolf, zip, unzip and an internet connection (the bang checks open real sites).
-The Ask check runs when Ollama is serving a model on 127.0.0.1:11434 and is skipped otherwise.
+Needs LibreWolf, zip, unzip and an internet connection (the bang checks open real sites, and the
+sidebar checks send the test page to Duck.ai). The checks of the AI on this PC run when Ollama is
+serving a model on 127.0.0.1:11434 and are skipped otherwise.
 """
 import argparse
 import base64
@@ -23,7 +25,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from marionette import Marionette  # noqa: E402
+from marionette import ELEMENT, Marionette  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 SECRET = "PELICAN"
@@ -92,6 +94,80 @@ def shot(m, path, width, height):
     m.chrome('Services.prefs.clearUserPref("layout.css.devPixelsPerPx"); return true;')
     m.window_size(1280, 800)
     time.sleep(0.5)
+
+
+HELPER = "/options.html?helper"
+MAIN = {}
+
+
+def in_main(m, js, *args):
+    """Run browser-interface code with `w` set to the window the test drives (see remember_main)."""
+    return m.chrome("""const [handle, ...args] = arguments;
+      const { NavigableManager } = ChromeUtils.importESModule("chrome://remote/content/shared/NavigableManager.sys.mjs");
+      const w = [...Services.wm.getEnumerator("navigator:browser")]
+        .find(w => w.gBrowser.browsers.some(b => NavigableManager.getIdForBrowser(b) === handle));
+      """ + js, MAIN["handle"], *args)
+
+
+def remember_main(m):
+    """Note the tab the test drives and its window (the add-on's window id is the window's outer id)."""
+    m.use("content")
+    MAIN["handle"] = m.cmd("WebDriver:GetWindowHandle")["value"]
+    MAIN["window"] = in_main(m, "return w.docShell.outerWindowID;")
+
+
+def chrome_click(m, css):
+    """A real click on the main window's own interface (counts as the user's, unlike element.click())."""
+    m.use("chrome")
+    for handle in m.cmd("WebDriver:GetWindowHandles"):
+        m.cmd("WebDriver:SwitchToWindow", {"handle": handle, "focus": True})
+        if in_main(m, "return w === window;"):
+            break
+    found = m.cmd("WebDriver:FindElement", {"using": "css selector", "value": css})["value"]
+    m.cmd("WebDriver:ElementClick", {"id": found[ELEMENT]})
+
+
+def sidebar_url(m):
+    """The page in the main window's sidebar, or "" when it's closed."""
+    return in_main(m, """const b = w.SidebarController.isOpen &&
+        w.SidebarController.browser.contentDocument.getElementById("webext-panels-browser");
+      return b ? b.currentURI.spec : "";""")
+
+
+def helper_message(m, ext, message, timeout=60):
+    """Send a message to LibreDuck from its options page in a second window, so the main window's
+    tab stays the active one (the sidebar reads that tab). Returns the answer."""
+    m.use("content")
+    helper = None
+    for handle in m.cmd("WebDriver:GetWindowHandles"):
+        m.cmd("WebDriver:SwitchToWindow", {"handle": handle, "focus": False})
+        if (m.content("return location.href;") or "").endswith(HELPER):
+            helper = handle
+            break
+    if not helper:
+        in_main(m, f'w.openTrustedLinkIn("{ext}{HELPER}", "window"); return true;')
+        def find():
+            for handle in m.cmd("WebDriver:GetWindowHandles"):
+                m.cmd("WebDriver:SwitchToWindow", {"handle": handle, "focus": False})
+                if (m.content("return location.href;") or "").endswith(HELPER) and \
+                        m.content("return document.readyState === 'complete';"):
+                    return handle
+            return None
+        helper = m.wait(find, timeout=15)
+        # A new window copies the sidebar of the window it came from; the helper needs none.
+        m.chrome(f"""for (const x of Services.wm.getEnumerator("navigator:browser"))
+            if (x.gBrowser.selectedBrowser.currentURI.spec.endsWith("{HELPER}") && x.SidebarController.isOpen)
+              x.SidebarController.hide();
+          return true;""")
+        m.use("content")
+        m.cmd("WebDriver:SwitchToWindow", {"handle": helper, "focus": False})
+    try:
+        return m.content("""const [msg] = arguments;
+          return browser.runtime.sendMessage(msg);""", {"windowId": MAIN["window"], **message}, timeout=timeout)
+    finally:
+        # Back to the main window, focused, as the user's would be: the sidebar works in the focused window.
+        m.use("content")
+        m.cmd("WebDriver:SwitchToWindow", {"handle": MAIN["handle"], "focus": True})
 
 
 def ollama_ready():
@@ -358,8 +434,7 @@ def main():
 
         # Test "This tab" scope keeps other open tabs intact.
         m.new_tab(f"{ext}/popup.html")
-        m.wait(lambda: m.content("return document.readyState === 'complete';"))
-        time.sleep(0.5)
+        m.wait(lambda: m.content("return document.body.dataset.ready === 'true';"))
         fp_row = m.content("""const fp = document.getElementById('fp');
           return { hidden: fp.hidden, display: getComputedStyle(fp).display };""")
         check("Fire popup shows no empty Fireproof bar when the tab has no website",
@@ -378,7 +453,7 @@ def main():
 
         # Test "Everything" scope: wipes 127.0.0.1, closes private window, KEEPS fireproof localhost cookie, leaves 1 tab.
         m.new_tab(f"{ext}/popup.html")
-        m.wait(lambda: m.content("return document.readyState === 'complete';"))
+        m.wait(lambda: m.content("return document.body.dataset.ready === 'true';"))
         m.click("#burn")
         # Wait for burn animation to finish (burn.html closes itself and leaves 1 fresh newtab)
         left = m.wait(lambda: (lambda r: r["tabs"] if r["tabs"] == 1 and r["url"].endswith("/newtab.html") else 0)(m.chrome("""
@@ -404,6 +479,52 @@ def main():
         storage = m.wait(lambda: (lambda t: t if t.startswith("ls=") else "")(m.content("return document.title;")))
         check("fire wiped non-fireproof site storage", storage.startswith("ls=null"), storage)
 
+        # Fire with a time range ("Last hour", like DuckDuckGo's): the last hour's history, cookies and the
+        # storage of sites opened in it go; a visit from three days ago stays, and so do Fireproof sites.
+        m.go(f"{site}/set")
+        m.wait(lambda: m.content("return document.title === 'stored';"))
+        m.new_tab(f"{site_fp}/set")
+        m.wait(lambda: m.content("return document.title === 'stored';"))
+        m.chrome("""
+          return PlacesUtils.history.insert({ url: "http://old-visit.invalid/page",
+            visits: [{ date: new Date(Date.now() - 3 * 86400e3) }] }).then(() => true);""")
+        m.new_tab(f"{ext}/popup.html")
+        m.wait(lambda: m.content("return document.body.dataset.ready === 'true';"))
+        hour_text = m.content("""const r = document.getElementById('range');
+          r.value = 'hour'; r.dispatchEvent(new Event('change'));
+          return [document.querySelector('input[value=everything]').checked, document.getElementById('everythingText').textContent];""")
+        check("Fire Button offers a time range, like DuckDuckGo's (last hour picks Everything and says so)",
+              hour_text[0] is True and "last hour" in hour_text[1], str(hour_text))
+        m.click("#burn")
+        m.wait(lambda: (lambda r: r if r == 1 else 0)(m.chrome("""
+          const wins = [...Services.wm.getEnumerator("navigator:browser")];
+          const url = wins[0].gBrowser.selectedBrowser.currentURI.spec;
+          return wins.reduce((n, w) => n + w.gBrowser.tabs.length, 0) === 1 && url.endsWith("/newtab.html") ? 1 : 0;""")),
+               timeout=25)
+        time.sleep(0.5)
+        m.resync()
+        ranged = m.chrome(f"""
+          return (async () => ({{
+            c1: Services.cookies.getCookiesFromHost("127.0.0.1", {{}}).length,
+            c2: Services.cookies.getCookiesFromHost("localhost", {{}}).length,
+            recent: await PlacesUtils.history.hasVisits("{site}/set"),
+            old: await PlacesUtils.history.hasVisits("http://old-visit.invalid/page"),
+          }}))();""")
+        check("Last hour wipes the hour's history and cookies but keeps a visit from 3 days ago",
+              ranged["c1"] == 0 and ranged["recent"] is False and ranged["old"] is True, ranged)
+        check("Last hour keeps Fireproof site cookies", ranged["c2"] > 0, ranged)
+        m.go(f"{site}/check")
+        storage = m.wait(lambda: (lambda t: t if t.startswith("ls=") else "")(m.content("return document.title;")))
+        check("Last hour wipes storage of the sites opened in that hour", storage.startswith("ls=null"), storage)
+        m.new_tab(f"{ext}/popup.html")
+        m.wait(lambda: m.content("return document.body.dataset.ready === 'true';"))
+        remembered = m.wait(lambda: m.content("return document.getElementById('range').value;") == "hour", timeout=5)
+        check("Fire Button remembers the time range", bool(remembered))
+        m.content("""const r = document.getElementById('range'); r.value = 'all'; r.dispatchEvent(new Event('change')); return true;""")
+        time.sleep(0.3)
+        m.chrome("gBrowser.removeTab(gBrowser.selectedTab); return true;")
+        m.resync()
+
         # Incognito Fire Button: plays fire animation inside incognito window, then closes all incognito tabs & window.
         m.use("content")
         normal_handles = set(m.cmd("WebDriver:GetWindowHandles"))
@@ -427,8 +548,7 @@ def main():
             m.cmd("WebDriver:SwitchToWindow", {"handle": h, "focus": True})
             if (m.content("return location.href;") or "").endswith("/popup.html"):
                 break
-        m.wait(lambda: m.content("return document.readyState === 'complete' && Boolean(document.getElementById('burn'));"),
-               timeout=10, every=0.2)
+        m.wait(lambda: m.content("return document.body.dataset.ready === 'true';"), timeout=10, every=0.2)
         m.content("document.getElementById('burn').click(); return true;")
         m.cmd("WebDriver:SwitchToWindow", {"handle": next(iter(normal_handles)), "focus": True})
         priv_anim = m.wait(lambda: m.chrome("""
@@ -584,31 +704,85 @@ def main():
         time.sleep(0.5)
         m.resync()
 
-        # Ask LibreDuck: local Ollama model + Claude sidebar option present.
-        m.new_tab(f"{ext}/sidebar.html")
+        # The AI sidebar. The duck in the address bar opens it, like the Duck.ai button in DuckDuckGo's
+        # browser. Duck.ai is the default: the sidebar becomes duck.ai itself, with LibreDuck's bar on it.
+        ask_button = 'const b = document.getElementById("pageAction-urlbar-libreduck_local"); return Boolean(b && !b.hidden);'
+        remember_main(m)
+        helper_message(m, ext, {"type": "get-settings"})
+        m.go(f"{ext}/newtab.html")
         m.wait(lambda: m.content("return document.readyState === 'complete';"))
-        has_claude = m.content("return Boolean(document.querySelector('#engine option[value=claude]'));")
-        check("Ask LibreDuck offers Claude sidebar option", bool(has_claude))
+        on_start = m.wait(lambda: m.chrome(ask_button), timeout=10)
+        m.go(f"{site}/article")
+        m.wait(lambda: m.content("return document.title === 'Pond notes';"))
+        on_web = m.wait(lambda: m.chrome(ask_button), timeout=10)
+        check("the duck button (Ask LibreDuck) is in the address bar on web pages and the start page",
+              bool(on_start) and bool(on_web), f"start page: {on_start}, web page: {on_web}")
+        chrome_click(m, "#pageAction-urlbar-libreduck_local")
+        opened = m.wait(lambda: (lambda u: u if u.startswith("https://duck.ai/") else "")(sidebar_url(m)), timeout=15)
+        check("the duck button opens the sidebar on Duck.ai, DuckDuckGo's AI chat", bool(opened), sidebar_url(m) or "closed")
+        bar = m.wait(lambda: (lambda r: r if r and r.get("placed") else None)(
+            helper_message(m, ext, {"type": "ai-bar-test"})), timeout=40, every=1)
+        check("LibreDuck's bar sits on Duck.ai's question box", bool(bar), str(bar))
+        summary = helper_message(m, ext, {"type": "ai-bar-test", "press": "summarize"}, timeout=90)
+        check("Summarize this page sends the open page to Duck.ai and starts a chat",
+              bool(summary and summary.get("ok") and summary.get("started")), str(summary)[:200])
+        filled = helper_message(m, ext, {"type": "ai-bar-test", "press": "page", "fill": "What does barley straw do?"},
+                                timeout=60)
+        check("Ask about this page puts the page in Duck.ai's box, under a question already typed",
+              bool(filled and filled.get("filled")) and
+              filled.get("boxStart", "").startswith("What does barley straw do?\n\nPage: Pond notes"), str(filled)[:200])
+        attached = helper_message(m, ext, {"type": "ai-bar-test", "press": "shot"}, timeout=60)
+        check("Screenshot attaches a picture of the tab to Duck.ai (sent only when you send it)",
+              bool(attached and attached.get("attached")), str(attached)[:200])
+
+        # The duck on the bar switches to the AI on this PC; the sidebar's tabs switch back and forth.
+        helper_message(m, ext, {"type": "ai-bar-test", "press": "local"})
+        local_url = m.wait(lambda: (lambda u: u if u.endswith("/sidebar.html") else "")(sidebar_url(m)), timeout=10)
+        state = m.wait(lambda: (lambda r: r if r and r["page"] == "Pond notes" else None)(
+            helper_message(m, ext, {"type": "sidebar-test"})), timeout=10)
+        state = state or helper_message(m, ext, {"type": "sidebar-test"})
+        check("the duck switches the sidebar to the AI on this PC, reading the open page",
+              bool(local_url) and bool(state) and state["mode"] == "local" and state["page"] == "Pond notes", str(state))
+        helper_message(m, ext, {"type": "sidebar-test", "press": "tab-claude"})
+        state = helper_message(m, ext, {"type": "sidebar-test"})
+        check("Claude is the third choice", bool(state) and state["mode"] == "claude", str(state))
+        helper_message(m, ext, {"type": "sidebar-test", "press": "tab-duckai"})
+        back = m.wait(lambda: (lambda u: u if u.startswith("https://duck.ai/") else "")(sidebar_url(m)), timeout=10)
+        check("the Duck.ai tab turns the sidebar back into Duck.ai", bool(back), sidebar_url(m))
+        # Back to the AI on this PC for the chat checks (the duck on the bar was checked above).
+        helper_message(m, ext, {"type": "ai-mode", "mode": "local"})
+        m.wait(lambda: helper_message(m, ext, {"type": "sidebar-test"}), timeout=20)
 
         if ollama_ready():
-            m.chrome("window.__ldHosts.length = 0; return true;")
-            m.new_tab(f"{site}/article")
-            m.wait(lambda: m.content("return document.title === 'Pond notes';"))
-            m.new_tab(f"{ext}/sidebar.html")
-            m.wait(lambda: m.content("return document.getElementById('model').value;"), timeout=20)
-            model = m.content("return document.getElementById('model').value;")
+            # The AI on this PC: a chat about the open page, with nothing sent to Duck.ai or DuckDuckGo.
+            def local_answer(question=None, press="ask"):
+                msg = {"type": "sidebar-test", "press": press}
+                if question is not None:
+                    msg["question"] = question
+                helper_message(m, ext, msg)
+                return m.wait(lambda: (lambda r: r if r and r["state"] in ("done", "error") else None)(
+                    helper_message(m, ext, {"type": "sidebar-test"})), timeout=240, every=2)
+            in_main(m, "w.__ldHosts.length = 0; return true;")
             started = time.time()
-            m.content(f"runAsk('{site}/article', "
-                      "'What is the secret word on this page? Reply with just the word.'); return true;")
-            state = m.wait(lambda: (lambda s: s if s in ("done", "error") else "")(
-                m.content("return document.body.dataset.state || '';")), timeout=240, every=1)
-            answer = m.content("return document.getElementById('out').textContent;").strip()
-            hosts = m.chrome("return window.__ldHosts.slice();")
-            check(f"Ask answers from the page with {model or 'no model'}", state == "done" and SECRET in answer.upper(),
+            r = local_answer("What is the secret word on this page? Reply with just the word.")
+            answer = (r or {}).get("log", [""])[-1]
+            hosts = in_main(m, "return w.__ldHosts.slice();")
+            check("the AI on this PC answers from the open page", bool(r) and r["state"] == "done" and SECRET in answer.upper(),
                   f"{answer[:80]!r} in {time.time() - started:.0f}s")
-            check("Ask sent nothing to Duck.ai or DuckDuckGo",
+            check("asking the AI on this PC sent nothing to Duck.ai or DuckDuckGo",
                   not any(h.endswith(("duck.ai", "duckduckgo.com")) for h in hosts), ", ".join(sorted(set(hosts))))
+            r = local_answer("Which birds visit in the winter? One word.")
+            answer = (r or {}).get("log", [""])[-1]
+            check("it's a chat: a follow-up question still knows the page", bool(r) and "GEESE" in answer.upper(), repr(answer[:80]))
+            helper_message(m, ext, {"type": "sidebar-test", "press": "usePage"})
+            r = local_answer("What is 12 times 12? Just the number.")
+            answer = (r or {}).get("log", [""])[-1]
+            state = helper_message(m, ext, {"type": "sidebar-test", "press": "usePage"})
+            check("with Use this page off it's a plain chat", bool(r) and "144" in answer and r["usePage"] is False,
+                  repr(answer[:80]))
             if args.screenshots:
+                # The picture is of the sidebar's page in a narrow window, so the sidebar itself is closed.
+                in_main(m, "w.SidebarController.hide(); return true;")
                 m.new_tab(f"{site}/guide")
                 m.wait(lambda: m.content("return document.title.startsWith('Keeping');"))
                 m.new_tab(f"{ext}/sidebar.html")
@@ -626,6 +800,12 @@ def main():
             check("websites still can't use the local model", outside in ("403", "blocked", "held (no answer in 8s)"), outside)
         else:
             print("SKIP  Ask (no Ollama model on 127.0.0.1:11434)")
+        helper_message(m, ext, {"type": "ai-mode", "mode": "duckai"})
+        in_main(m, f"""for (const x of Services.wm.getEnumerator("navigator:browser"))
+            if (x.gBrowser.selectedBrowser.currentURI.spec.endsWith("{HELPER}")) x.close();
+          w.SidebarController.hide(); return true;""")
+        m.use("content")
+        m.cmd("WebDriver:SwitchToWindow", {"handle": MAIN["handle"], "focus": True})
     finally:
         if m:
             m.quit()

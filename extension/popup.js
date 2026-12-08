@@ -39,6 +39,25 @@
     }
   }
 
+  // Everything can be limited to a time range, like DuckDuckGo's Fire Button. The choice is remembered.
+  const RANGES = { hour: 3600e3, day: 86400e3, week: 7 * 86400e3, month: 28 * 86400e3, all: 0 };
+  const range = $("range");
+  const describe = () => {
+    const label = range.options[range.selectedIndex].text;
+    $("everythingText").textContent = range.value === "all"
+      ? "Close all tabs and private windows, clear history, cookies, cache and site data"
+      : `Close all tabs and private windows, clear ${label} of history and cookies, and data for the sites you opened in that time`;
+  };
+  const { fireRange } = await browser.storage.local.get("fireRange");
+  if (fireRange in RANGES) range.value = fireRange;
+  describe();
+  range.addEventListener("change", () => {
+    document.querySelector("input[value=everything]").checked = true;
+    describe();
+    browser.storage.local.set({ fireRange: range.value });
+  });
+  range.addEventListener("focus", () => { document.querySelector("input[value=everything]").checked = true; });
+
   $("manage").onclick = (e) => { e.preventDefault(); browser.runtime.openOptionsPage(); window.close(); };
 
   $("burn").onclick = async () => {
@@ -46,7 +65,8 @@
     $("burn").textContent = "Burning…";
     const scope = isFire ? "fire-window" : document.querySelector("input[name=scope]:checked").value;
     const inTab = !!(await browser.tabs.getCurrent());
-    const req = browser.runtime.sendMessage({ type: "burn", scope, windowId: win.id, private: win.incognito });
+    const since = scope === "everything" && RANGES[range.value] ? Date.now() - RANGES[range.value] : 0;
+    const req = browser.runtime.sendMessage({ type: "burn", scope, since, windowId: win.id, private: win.incognito });
     if (!inTab) {
       window.close();
       return;
@@ -54,4 +74,5 @@
     await req;
     document.body.dataset.state = "done";
   };
+  document.body.dataset.ready = "true";
 })();
