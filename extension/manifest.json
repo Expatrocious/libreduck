@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "LibreDuck",
-  "version": "2.5.1",
+  "version": "2.5.2",
   "description": "DuckDuckGo-style privacy with local bangs, Fire Button & Fireproof sites, Fire Windows, Duck Player, link protection, and an AI sidebar with Duck.ai, a local model or Claude.",
   "author": "Expatrocious",
   "homepage_url": "https://github.com/Expatrocious/libreduck",

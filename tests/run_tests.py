@@ -823,6 +823,41 @@ def main():
         closed = m.wait(lambda: in_main(m, """const b = w.document.getElementById("libreduck-ask-button");
           return !w.SidebarController.isOpen && !b.hasAttribute("checked");"""), timeout=10)
         check("Ask AI closes the sidebar again and stops looking pressed", bool(closed))
+        # Vertical tabs stay on the left, the browser's side for them, while Ask AI opens on the right.
+        saved = in_main(m, """return [Services.prefs.getBoolPref("sidebar.verticalTabs"),
+                                      Services.prefs.getStringPref("sidebar.visibility")];""")
+        in_main(m, 'Services.prefs.setBoolPref("sidebar.verticalTabs", true); return true;')
+        m.wait(lambda: in_main(m, 'return Boolean(w.gBrowser.tabContainer.closest("#sidebar-container"));'), timeout=10)
+        chrome_click(m, "#libreduck-ask-button")
+        m.wait(lambda: sidebar_url(m), timeout=15)
+        sides = m.wait(lambda: in_main(m, """const r = (id) => w.document.getElementById(id).getBoundingClientRect();
+          const tabs = r("sidebar-container"), page = r("tabbrowser-tabbox"), box = r("sidebar-box");
+          if (!w.SidebarController.isOpen || box.width === 0) return null;
+          return { tabs: [Math.round(tabs.left), Math.round(tabs.width)], page: Math.round(page.left),
+                   box: [Math.round(box.left), Math.round(box.width)], window: w.innerWidth,
+                   start: Services.prefs.getBoolPref("sidebar.position_start") };"""), timeout=10)
+        check("with vertical tabs on, the tabs are on the left and Ask AI on the right",
+              bool(sides) and sides["start"] and sides["tabs"][0] == 0 and sides["tabs"][1] > 100
+              and sides["page"] >= sides["tabs"][1] - 1 and sides["box"][0] > sides["window"] / 2
+              and sides["box"][0] + sides["box"][1] >= sides["window"] - 1, str(sides))
+        edge = in_main(m, """const r = w.document.getElementById("sidebar-splitter").getBoundingClientRect();
+          return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2),
+                  w.document.getElementById("sidebar-box").getBoundingClientRect().width];""")
+        x, y, before = edge
+        m.use("chrome")
+        drag = [{"type": "pointerMove", "x": x, "y": y, "origin": "viewport", "duration": 0}, {"type": "pointerDown", "button": 0}]
+        drag += [{"type": "pointerMove", "x": x - 10 * i, "y": y, "origin": "viewport", "duration": 20} for i in range(1, 9)]
+        drag += [{"type": "pointerUp", "button": 0}]
+        m.cmd("WebDriver:PerformActions", {"actions": [{"type": "pointer", "id": "mouse",
+                                                        "parameters": {"pointerType": "mouse"}, "actions": drag}]})
+        m.cmd("WebDriver:ReleaseActions", {})
+        wider = m.wait(lambda: (lambda v: v if v > before + 40 else None)(
+            in_main(m, 'return w.document.getElementById("sidebar-box").getBoundingClientRect().width;')), timeout=5)
+        check("dragging the AI sidebar's edge to the left makes it wider", bool(wider), f"{round(before)} -> {wider}")
+        chrome_click(m, "#libreduck-ask-button")
+        in_main(m, """const [vertical, visibility] = arguments[1];
+          Services.prefs.setBoolPref("sidebar.verticalTabs", vertical);
+          Services.prefs.setStringPref("sidebar.visibility", visibility); return true;""", saved)
         in_main(m, f"""for (const x of Services.wm.getEnumerator("navigator:browser"))
             if (x.gBrowser.selectedBrowser.currentURI.spec.endsWith("{HELPER}")) x.close();
           w.SidebarController.hide(); return true;""")

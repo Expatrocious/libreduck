@@ -195,6 +195,21 @@ toolbar .toolbarbutton-1:not([disabled]):hover:active > :is(.toolbarbutton-icon,
   color: inherit !important;
 }
 
+/* The AI sidebar on the right while vertical tabs stay on the left (tools/rebrand.py,
+   patch_sidebar_sides). The page gets a rounded corner on each side that faces a sidebar,
+   and none on a side that meets the window edge. */
+:root:not([inDOMFullscreen]) #tabbrowser-tabbox[libreduck-panel-end][sidebar-panel-open]
+  #tabbrowser-tabpanels > :not(.split-view-panel) .browserContainer {
+  border-inline-end: var(--border-width) solid var(--chrome-content-separator-color) !important;
+  border-start-end-radius: var(--content-area-start-radius) !important;
+}
+
+:root:not([inDOMFullscreen]) #tabbrowser-tabbox[libreduck-panel-end][sidebar-panel-open]:not([sidebar-shown])
+  #tabbrowser-tabpanels > :not(.split-view-panel) .browserContainer {
+  border-inline-start: none !important;
+  border-start-start-radius: 0 !important;
+}
+
 /* Popups and menus: one rounded card, no square behind it. The panel element itself is a
    transparent window; only its content box is painted. */
 menupopup,

@@ -723,6 +723,7 @@ import { CustomizableUI } from "moz-src:///browser/components/customizableui/Cus
 const ID = "libreduck-ask-button";
 const SIDEBAR = "libreduck_local-sidebar-action";
 const PLACED = "libreduck.askButton.placed";
+const PANEL_END = "libreduck.sidebar.panelEnd";
 let made = false;
 
 function isAskOpen(win) {
@@ -741,6 +742,12 @@ export const LibreDuckAskButton = {
       return;
     }
     made = true;
+    // The panel's side (see patch_sidebar_sides in tools/rebrand.py) follows this pref live.
+    Services.prefs.addObserver(PANEL_END, () => {
+      for (const win of Services.wm.getEnumerator("navigator:browser")) {
+        win.SidebarController?.setPosition();
+      }
+    });
     CustomizableUI.createWidget({
       id: ID,
       type: "button",
@@ -821,6 +828,34 @@ def patch_ask_button(tree):
     init_path.write_text(js)
 
 
+def patch_sidebar_sides(tree):
+    """Vertical tabs on the left, the AI sidebar on the right. Firefox keeps the sidebar launcher
+    (with vertical tabs) and its panel (Ask AI, history, bookmarks) on one side, set by
+    sidebar.position_start. With the launcher on the left (the default), LibreDuck moves the panel
+    to the other side of the page, like DuckDuckGo's Duck.ai sidebar. With "Show sidebar on the
+    right" ticked, both go right as in Firefox. libreduck.sidebar.panelEnd = false turns this off."""
+    path = tree / "chrome/browser/content/browser/sidebar/browser-sidebar.js"
+    js = must_replace(
+        path.read_text(),
+        "    this.hideSwitcherPanel();\n\n    let content = SidebarController.browser.contentWindow;\n",
+        "    // LibreDuck: the panel opens on the other side of the page from the launcher.\n"
+        "    const panelEnd =\n"
+        "      this._positionStart &&\n"
+        "      this.sidebarRevampEnabled &&\n"
+        "      Services.prefs.getBoolPref(\"libreduck.sidebar.panelEnd\", true);\n"
+        "    contentArea.toggleAttribute(\"libreduck-panel-end\", panelEnd);\n"
+        "    if (panelEnd) {\n"
+        "      const last = browser.children.length;\n"
+        "      document.getElementById(\"sidebar-splitter\").style.order = last + 1;\n"
+        "      this._box.style.order = last + 2;\n"
+        "      this._box.toggleAttribute(\"sidebar-positionend\", true);\n"
+        "    }\n\n"
+        "    this.hideSwitcherPanel();\n\n    let content = SidebarController.browser.contentWindow;\n",
+        "browser-sidebar.js setPosition()",
+    )
+    path.write_text(js)
+
+
 def rebrand_jar(src, dest, icons, scratch):
     tree = scratch / "omni"
     tree.mkdir()
@@ -853,6 +888,7 @@ def rebrand_jar(src, dest, icons, scratch):
 
     patch_extensions_panel(tree)
     patch_ask_button(tree)
+    patch_sidebar_sides(tree)
 
     jar = scratch / "omni.ja"
     subprocess.run(["zip", "-q", "-0", "-r", "-X", "-D", str(jar), "."], cwd=tree, check=True)
@@ -897,10 +933,7 @@ def write_distribution(librewolf, out):
     (dist / "distribution.ini").write_text(
         "[Global]\nid=libreduck\nversion=2.5\nabout=LibreDuck\n\n"
         "[Preferences]\napp.distributor=\"LibreDuck\"\napp.distributor.channel=libreduck\n"
-        "app.partner.libreduck=libreduck\n"
-        # Sidebars open on the right, like DuckDuckGo's Duck.ai sidebar. A default, so the
-        # sidebar's own "Move sidebar to the left" still works and is remembered.
-        "sidebar.position_start=false\n")
+        "app.partner.libreduck=libreduck\n")
 
 
 def main():
