@@ -724,6 +724,7 @@ const ID = "libreduck-ask-button";
 const SIDEBAR = "libreduck_local-sidebar-action";
 const PLACED = "libreduck.askButton.placed";
 const PANEL_END = "libreduck.sidebar.panelEnd";
+const SIDEBAR_BUTTON_PLACED = "libreduck.sidebarButton.placed";
 let made = false;
 
 function isAskOpen(win) {
@@ -777,6 +778,7 @@ export const LibreDuckAskButton = {
   // from the end of the toolbar, where a new button goes, to right after the address bar. After
   // that it stays wherever the user moves it, or off the toolbar if they remove it.
   place() {
+    this.placeSidebarButton();
     if (Services.prefs.getBoolPref(PLACED, false)) {
       return;
     }
@@ -789,6 +791,21 @@ export const LibreDuckAskButton = {
       CustomizableUI.addWidgetToArea(ID, CustomizableUI.AREA_NAVBAR, urlbar.position + 1);
     }
     Services.prefs.setBoolPref(PLACED, true);
+  },
+
+  // Once: Firefox's sidebar button, which LibreWolf leaves off the toolbar, goes at the far end
+  // above the vertical tabs (the left, or the right if the tabs are there). With vertical tabs it
+  // collapses them to icons and back, like Chrome; userChrome.css hides it with horizontal tabs.
+  // After that it stays wherever the user moves it, or off the toolbar if they remove it.
+  placeSidebarButton() {
+    if (Services.prefs.getBoolPref(SIDEBAR_BUTTON_PLACED, false)) {
+      return;
+    }
+    if (!CustomizableUI.getPlacementOfWidget("sidebar-button")) {
+      const start = Services.prefs.getBoolPref("sidebar.position_start", true);
+      CustomizableUI.addWidgetToArea("sidebar-button", CustomizableUI.AREA_NAVBAR, start ? 0 : undefined);
+    }
+    Services.prefs.setBoolPref(SIDEBAR_BUTTON_PLACED, true);
   },
 };
 """
@@ -817,7 +834,8 @@ def patch_ask_button(tree):
         js,
         "    this._handleURIToLoad();\n",
         "    this._handleURIToLoad();\n\n"
-        "    // LibreDuck: the first time, move the Ask AI button to right after the address bar.\n"
+        "    // LibreDuck: the first time, move the Ask AI button to right after the address bar and\n"
+        "    // put the sidebar button (collapse vertical tabs) at the far left.\n"
         "    try {\n"
         "      ChromeUtils.importESModule(\"resource:///modules/LibreDuckAskButton.sys.mjs\").LibreDuckAskButton.place();\n"
         "    } catch (e) {\n"

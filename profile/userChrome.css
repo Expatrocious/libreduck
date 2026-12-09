@@ -195,6 +195,12 @@ toolbar .toolbarbutton-1:not([disabled]):hover:active > :is(.toolbarbutton-icon,
   color: inherit !important;
 }
 
+/* The sidebar button (tools/rebrand.py puts it at the far left): with vertical tabs it collapses
+   them to icons and back, like Chrome. With tabs on top it has nothing to collapse, so it hides. */
+:root:not(:has(#tabbrowser-tabs[orient="vertical"])) #nav-bar #sidebar-button {
+  display: none;
+}
+
 /* The AI sidebar on the right while vertical tabs stay on the left (tools/rebrand.py,
    patch_sidebar_sides). The page gets a rounded corner on each side that faces a sidebar,
    and none on a side that meets the window edge. */

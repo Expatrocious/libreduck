@@ -205,6 +205,11 @@ def reinstall_check(home, env, port, strict):
         ask = m.chrome("""const ids = CustomizableUI.getWidgetIdsInArea("nav-bar");
           return [ids[ids.indexOf("libreduck-ask-button") - 1], document.querySelectorAll("#libreduck-ask-button").length];""")
         check("after a restart Ask AI is still right after the address bar, once", ask == ["urlbar-container", 1], str(ask))
+        tabs = m.wait(lambda: m.chrome("""const s = SidebarController.sidebarMain;
+          const width = Math.round(document.getElementById("sidebar-container").getBoundingClientRect().width);
+          return s && width > 0 ? [Services.prefs.getBoolPref("sidebar.verticalTabs"), s.expanded, width] : null;"""), timeout=10)
+        check("after a restart vertical tabs are still collapsed to icons",
+              bool(tabs) and tabs[0] and tabs[1] is False and tabs[2] < 70, str(tabs))
     finally:
         if m:
             m.quit()
@@ -824,8 +829,9 @@ def main():
           return !w.SidebarController.isOpen && !b.hasAttribute("checked");"""), timeout=10)
         check("Ask AI closes the sidebar again and stops looking pressed", bool(closed))
         # Vertical tabs stay on the left, the browser's side for them, while Ask AI opens on the right.
-        saved = in_main(m, """return [Services.prefs.getBoolPref("sidebar.verticalTabs"),
-                                      Services.prefs.getStringPref("sidebar.visibility")];""")
+        collapse_button = """const b = w.document.getElementById("sidebar-button");
+          return [CustomizableUI.getWidgetIdsInArea("nav-bar")[0], b ? Math.round(b.getBoundingClientRect().width) : -1];"""
+        on_top = in_main(m, collapse_button)
         in_main(m, 'Services.prefs.setBoolPref("sidebar.verticalTabs", true); return true;')
         m.wait(lambda: in_main(m, 'return Boolean(w.gBrowser.tabContainer.closest("#sidebar-container"));'), timeout=10)
         chrome_click(m, "#libreduck-ask-button")
@@ -855,9 +861,25 @@ def main():
             in_main(m, 'return w.document.getElementById("sidebar-box").getBoundingClientRect().width;')), timeout=5)
         check("dragging the AI sidebar's edge to the left makes it wider", bool(wider), f"{round(before)} -> {wider}")
         chrome_click(m, "#libreduck-ask-button")
-        in_main(m, """const [vertical, visibility] = arguments[1];
-          Services.prefs.setBoolPref("sidebar.verticalTabs", vertical);
-          Services.prefs.setStringPref("sidebar.visibility", visibility); return true;""", saved)
+        # The sidebar button at the far left collapses vertical tabs to icons and back, like Chrome.
+        on_side = in_main(m, collapse_button)
+        check("the collapse button is at the far left with vertical tabs, hidden with tabs on top",
+              on_top == ["sidebar-button", 0] and on_side[0] == "sidebar-button" and on_side[1] >= 30,
+              f"tabs on top: {on_top}, vertical tabs: {on_side}")
+        strip = """const tabs = w.gBrowser.tabs.map(t => Math.round(t.getBoundingClientRect().width));
+          return { expanded: w.SidebarController.sidebarMain.expanded, tabs,
+                   width: Math.round(w.document.getElementById("sidebar-container").getBoundingClientRect().width) };"""
+        def collapsed_to_icons():
+            st = in_main(m, strip)
+            return st if not st["expanded"] and st["width"] < 70 and all(0 < t < 70 for t in st["tabs"]) else None
+        chrome_click(m, "#sidebar-button")
+        check("it collapses vertical tabs to a strip of icons", bool(m.wait(collapsed_to_icons, timeout=10)), str(in_main(m, strip)))
+        chrome_click(m, "#sidebar-button")
+        opened = m.wait(lambda: (lambda st: st if st["expanded"] and st["width"] > 150 else None)(in_main(m, strip)), timeout=10)
+        check("and expands them again", bool(opened), str(in_main(m, strip)))
+        # Left on and collapsed: reinstall_check sees whether that survives a restart.
+        chrome_click(m, "#sidebar-button")
+        m.wait(collapsed_to_icons, timeout=10)
         in_main(m, f"""for (const x of Services.wm.getEnumerator("navigator:browser"))
             if (x.gBrowser.selectedBrowser.currentURI.spec.endsWith("{HELPER}")) x.close();
           w.SidebarController.hide(); return true;""")
