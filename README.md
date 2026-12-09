@@ -42,6 +42,7 @@ There's no fair head-to-head, because DuckDuckGo's browser doesn't run on Linux.
 The trade-offs, plainly:
 
 - LibreDuck turns off LibreWolf's fingerprint resistance (`privacy.resistFingerprinting`), because it forces every website into light mode. Install with `./install.sh --strict` to keep it on.
+- LibreDuck lets websites use 3D graphics (WebGL) without asking, so web games like YouTube Playables and Google's Pillowfort work. LibreWolf blocks WebGL behind a per-site prompt it keeps hidden, so games simply fail there. Websites still see a generic graphics card, not yours. `./install.sh --strict` keeps LibreWolf's prompt.
 - LibreDuck keeps cookies and site data (so you stay signed in) until you press the fire button. Stock LibreWolf deletes them every time it closes.
 - LibreDuck's own add-on isn't signed by Mozilla, so the LibreDuck profile allows unsigned add-ons. Only install add-ons you trust.
 

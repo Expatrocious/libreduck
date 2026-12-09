@@ -84,3 +84,9 @@ user_pref("browser.display.use_system_colors", false);
 user_pref("privacy.resistFingerprinting", @RFP@);
 user_pref("privacy.fingerprintingProtection", true);
 user_pref("privacy.fingerprintingProtection.pbmode", true);
+
+// 3D graphics (WebGL) for web games such as YouTube Playables and Google's Pillowfort, and for
+// maps. LibreWolf blocks WebGL behind a per-site prompt it keeps hidden (only a small address-bar
+// icon), so games just fail. DuckDuckGo's browser allows WebGL too, and the fingerprinting
+// protection above still reports a generic graphics card. ./install.sh --strict keeps the prompt.
+user_pref("librewolf.webgl.prompt", @WEBGL_PROMPT@);

@@ -84,8 +84,10 @@ cp -r "$HERE/extension/." "$EXT/"
 mkdir -p "$PROFILE/extensions" "$PROFILE/chrome"
 printf '%s\n' "$EXT" > "$PROFILE/extensions/libreduck@local"
 RFP=false
-if [ "$STRICT" = 1 ]; then RFP=true; fi
-sed -e "s|@HOMEPAGE@|about:home|" -e "s|@RFP@|$RFP|" "$HERE/profile/user.js" > "$PROFILE/user.js"
+WEBGL_PROMPT=false
+if [ "$STRICT" = 1 ]; then RFP=true; WEBGL_PROMPT=true; fi
+sed -e "s|@HOMEPAGE@|about:home|" -e "s|@RFP@|$RFP|" -e "s|@WEBGL_PROMPT@|$WEBGL_PROMPT|" \
+  "$HERE/profile/user.js" > "$PROFILE/user.js"
 if [ -f "$PROFILE/user-overrides.js" ]; then
   { printf '\n// From user-overrides.js\n'; cat "$PROFILE/user-overrides.js"; } >> "$PROFILE/user.js"
 fi
@@ -151,7 +153,8 @@ if pgrep -f "$APPDIR/librewolf" >/dev/null 2>&1; then
   echo "LibreDuck is running: close it and open it again to use this build."
 fi
 if [ "$STRICT" = 1 ]; then
-  echo "Strict mode: LibreWolf's fingerprint resistance stays on, so websites stay light."
+  echo "Strict mode: LibreWolf's fingerprint resistance stays on, so websites stay light,"
+  echo "and sites ask before using 3D graphics (WebGL)."
 fi
 if ! curl -s -m 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
   echo "For Ask (Ctrl+Shift+L), install Ollama (https://ollama.com) and run: ollama pull qwen3:8b"

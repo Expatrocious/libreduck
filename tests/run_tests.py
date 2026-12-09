@@ -719,6 +719,10 @@ def main():
         helper_message(m, ext, {"type": "get-settings"})
         m.go(f"{site}/article")
         m.wait(lambda: m.content("return document.title === 'Pond notes';"))
+        # Web games need WebGL; LibreWolf's hidden per-site prompt blocked it (kept with --strict).
+        gl = m.content('const c = document.createElement("canvas"); return Boolean(c.getContext("webgl2") || c.getContext("webgl"));')
+        check("web pages get 3D graphics for games (WebGL)" + (": blocked until allowed (--strict)" if args.strict else ""),
+              gl is (not args.strict), f"WebGL {'on' if gl else 'off'}")
         ask = in_main(m, """const b = w.document.getElementById("libreduck-ask-button");
           const ids = CustomizableUI.getWidgetIdsInArea("nav-bar");
           const text = b && b.querySelector(".toolbarbutton-text");
