@@ -2,11 +2,13 @@
 // Ask LibreDuck, the AI sidebar (the Ask AI button on the toolbar, or Ctrl+Shift+L). Three places to ask:
 //  - Duck.ai: DuckDuckGo's private AI chat. Picking it turns the sidebar into duck.ai itself, with
 //    LibreDuck's bar added (duckai-sidebar.js); the background switches the sidebar's page;
-//  - This PC: a model in Ollama on 127.0.0.1, so nothing leaves the computer (this page);
+//  - This PC: a model on 127.0.0.1, in Ollama or in another server that answers like it, so nothing
+//    leaves the computer (this page);
 //  - Claude: claude.ai with your own account, in a narrow window beside this one (this page).
 // The open page (its text, or a screenshot) goes along only when you click to send it.
 // grabPage, readTab, pageBlock and SUMMARY_PROMPT come from page.js.
 const OLLAMA = "http://127.0.0.1:11434";
+const SERVERS = ["http://127.0.0.1:11436", OLLAMA]; // 11436: a server of your own that answers like Ollama
 const PREFERRED = ["qwen3:8b", "qwen3:4b", "gemma3:4b", "llama3.2:3b"];
 const SUMMARY = SUMMARY_PROMPT;
 const MODES = ["duckai", "local", "claude"];
@@ -44,23 +46,40 @@ async function screenshot() {
   }
 }
 
-// ---------- This computer (Ollama) ----------
+// ---------- This computer ----------
 let chat = [];            // the conversation: { role, content, images? }
 let controller = null;    // aborts the answer being written
 let pendingShot = null;   // a screenshot waiting to go with the next question
 const vision = new Map(); // model name -> can it see pictures
+const home = new Map();   // model name -> the server it lives in
+const server = (model) => home.get(model) || OLLAMA;
 
-// Fill the model list from Ollama. Returns the chosen model, or "" when none is running.
+// What one server has. One that isn't running has nothing.
+async function modelsOf(url) {
+  try {
+    const res = await fetch(url + "/api/tags", { signal: AbortSignal.timeout(4000) });
+    return res.ok ? ((await res.json()).models || []).map((m) => m.name) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+// Fill the model list from every server. Returns the chosen model, or "" when none is running.
 async function loadModels() {
   const select = $("model");
   try {
-    const res = await fetch(OLLAMA + "/api/tags");
-    if (!res.ok) throw new Error("status " + res.status);
-    const names = ((await res.json()).models || []).map((m) => m.name);
+    const lists = await Promise.all(SERVERS.map(modelsOf));
+    home.clear();
+    lists.forEach((names, i) => names.forEach((n) => { if (!home.has(n)) home.set(n, SERVERS[i]); }));
+    const names = [...home.keys()];
     if (!names.length) throw new Error("no models");
-    const saved = (await browser.storage.local.get("model")).model;
-    const pick = names.includes(select.value) ? select.value
-      : names.includes(saved) ? saved : PREFERRED.find((n) => names.includes(n)) || names[0];
+    const { model: saved, ownServer } = await browser.storage.local.get(["model", "ownServer"]);
+    // A server of your own was set up for this very computer: the first time it shows up, its model is picked.
+    const own = lists[0][0];
+    const fresh = own && ownServer !== own;
+    if (fresh) await browser.storage.local.set({ ownServer: own, model: own });
+    const pick = fresh ? own : names.includes(select.value) ? select.value
+      : names.includes(saved) ? saved : own || PREFERRED.find((n) => names.includes(n)) || names[0];
     select.replaceChildren(...names.map((n) => new Option(n, n, false, n === pick)));
     $("cloud").hidden = true;
     return pick;
@@ -75,13 +94,33 @@ async function canSee(model) {
   if (!model) return false;
   if (!vision.has(model)) {
     try {
-      const res = await fetch(OLLAMA + "/api/show", { method: "POST", body: JSON.stringify({ model }) });
+      const res = await fetch(server(model) + "/api/show", { method: "POST", body: JSON.stringify({ model }) });
       vision.set(model, ((await res.json()).capabilities || []).includes("vision"));
     } catch (e) {
       return false;
     }
   }
   return vision.get(model);
+}
+
+// Is the model in memory? If it isn't, the first answer takes a while longer, and the sidebar says why.
+async function isAwake(model) {
+  try {
+    const res = await fetch(server(model) + "/api/ps", { signal: AbortSignal.timeout(2000) });
+    return !res.ok || ((await res.json()).models || []).some((m) => m.name === model);
+  } catch (e) {
+    return true;
+  }
+}
+
+// What went wrong, in the server's own words when it has some.
+async function reason(res) {
+  const text = await res.text();
+  try {
+    const { error } = JSON.parse(text);
+    if (typeof error === "string") return error + (/[.!?]$/.test(error) ? "" : ".");
+  } catch (e) { /* not JSON */ }
+  return `The local model answered ${res.status}: ${text.slice(0, 200)}`;
 }
 
 function bubble(role, text) {
@@ -129,8 +168,8 @@ async function sendLocal(question, tab = null) {
     }
     if (shot) turn.images = [shot.split(",")[1]];
     chat.push(turn);
-    out.textContent = "Thinking…";
-    const res = await fetch(OLLAMA + "/api/chat", {
+    out.textContent = (await isAwake(model)) ? "Thinking…" : "Waking up the model…";
+    const res = await fetch(server(model) + "/api/chat", {
       method: "POST",
       signal: controller.signal,
       headers: { "Content-Type": "application/json" },
@@ -146,7 +185,7 @@ async function sendLocal(question, tab = null) {
       throw new Error("Ollama turned LibreDuck away (403). Restart LibreDuck once. If it keeps happening, " +
         "allow it in Ollama's settings: OLLAMA_ORIGINS=moz-extension://*");
     }
-    if (!res.ok) throw new Error(`The local model answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    if (!res.ok) throw new Error(await reason(res));
 
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -180,7 +219,7 @@ async function sendLocal(question, tab = null) {
       if (answer) chat.push(turn, { role: "assistant", content: answer });
       document.body.dataset.state = "done";
     } else {
-      // A failed fetch (TypeError) means nothing is listening on 127.0.0.1:11434.
+      // A failed fetch (TypeError) means nothing is listening there.
       if (e instanceof TypeError || e.offline) $("cloud").hidden = false;
       out.classList.add("error");
       out.textContent = e instanceof TypeError ? "No AI model is running on this computer." : e.message || String(e);
@@ -346,6 +385,7 @@ browser.runtime.onMessage.addListener((msg, sender) => {
   return Promise.resolve({
     mode, state: document.body.dataset.state || "",
     status: $("status").textContent, page: $("page").textContent, usePage: usePage(),
+    model: $("model").value, models: [...$("model").options].map((o) => o.value),
     log: [...$("log").children].map((d) => d.textContent)
   });
 });

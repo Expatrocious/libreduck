@@ -8,11 +8,13 @@ its profile are never touched.
 usage: python3 tests/run_tests.py [--strict] [--keep] [--screenshots DIR]
 Needs LibreWolf, zip, unzip and an internet connection (the bang checks open real sites, and the
 sidebar checks send the test page to Duck.ai). The checks of the AI on this PC run when Ollama is
-serving a model on 127.0.0.1:11434 and are skipped otherwise.
+serving a model on 127.0.0.1:11434 and are skipped otherwise. A second server is played by the tests
+on port 11436, unless a real one is running there: then the chat checks ask that one.
 """
 import argparse
 import base64
 import http.server
+import json
 import os
 import shutil
 import socket
@@ -176,6 +178,34 @@ def ollama_ready():
             return b'"models":[{' in r.read().replace(b" ", b"")
     except Exception:
         return False
+
+
+class OwnServer(http.server.BaseHTTPRequestHandler):
+    """A server of the user's own that answers like Ollama, on port 11436. It is asleep, and refuses the first question."""
+    asked = []
+
+    def answer(self, code, body):
+        body = json.dumps(body).encode() + b"\n"
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self.answer(200, {"models": [{"name": "own-model"}] if self.path == "/api/tags" else []})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        if self.path == "/api/show":
+            return self.answer(200, {"capabilities": ["completion"]})
+        OwnServer.asked.append(body.get("model"))
+        time.sleep(1.5)
+        if len(OwnServer.asked) == 1:
+            return self.answer(503, {"error": "There is not enough free memory"})
+        return self.answer(200, {"message": {"content": "My own server says hello."}, "done": True})
+
+    def log_message(self, *args):
+        pass
 
 
 def reinstall_check(home, env, port, strict):
@@ -775,6 +805,40 @@ def main():
         # Back to the AI on this PC for the chat checks (the duck on the bar was checked above).
         helper_message(m, ext, {"type": "ai-mode", "mode": "local"})
         m.wait(lambda: helper_message(m, ext, {"type": "sidebar-test"}), timeout=20)
+
+        # A server of your own on port 11436 is found beside Ollama, its model is picked the first time it
+        # shows up, and what it says when something is wrong arrives in plain words.
+        try:
+            own = http.server.ThreadingHTTPServer(("127.0.0.1", 11436), OwnServer)
+        except OSError:
+            own = None
+            print("SKIP  a pretend server on 127.0.0.1:11436 (a real one is running there)")
+        if own:
+            threading.Thread(target=own.serve_forever, daemon=True).start()
+            helper_message(m, ext, {"type": "sidebar-test", "press": "tab-claude"})
+            helper_message(m, ext, {"type": "sidebar-test", "press": "tab-local"})
+            state = m.wait(lambda: (lambda r: r if r and r["model"] == "own-model" else None)(
+                helper_message(m, ext, {"type": "sidebar-test"})), timeout=10) or helper_message(m, ext, {"type": "sidebar-test"})
+            check("a server of your own beside Ollama is found, and its model is picked", state["model"] == "own-model" and
+                  (len(state["models"]) > 1 or not ollama_ready()), str(state["models"]))
+
+            def own_answer(done):
+                helper_message(m, ext, {"type": "sidebar-test", "press": "ask", "question": "Hello?"})
+                waking = m.wait(lambda: any("Waking up" in x for x in helper_message(m, ext, {"type": "sidebar-test"})["log"][-1:]), timeout=5, every=0.2)
+                r = m.wait(lambda: (lambda r: r if r["state"] == done else None)(helper_message(m, ext, {"type": "sidebar-test"})), timeout=15)
+                return waking, (r or {"log": [""]})["log"][-1]
+            waking, said = own_answer("error")
+            check("a sleeping model is announced (Waking up the model)", bool(waking))
+            check("what is wrong comes in plain words", said == "There is not enough free memory.", repr(said))
+            check("and then it answers", own_answer("done")[1] == "My own server says hello." and set(OwnServer.asked) == {"own-model"}, str(OwnServer.asked))
+            own.shutdown()
+            own.server_close()
+            helper_message(m, ext, {"type": "sidebar-test", "press": "newChat"})
+            helper_message(m, ext, {"type": "sidebar-test", "press": "tab-claude"})
+            helper_message(m, ext, {"type": "sidebar-test", "press": "tab-local"})
+            state = m.wait(lambda: (lambda r: r if r and "own-model" not in r["models"] else None)(
+                helper_message(m, ext, {"type": "sidebar-test"})), timeout=10)
+            check("when it is gone, Ollama's models are left", bool(state) and (state["model"] != "" or not ollama_ready()), str(state and state["models"]))
 
         if ollama_ready():
             # The AI on this PC: a chat about the open page, with nothing sent to Duck.ai or DuckDuckGo.

@@ -15,6 +15,7 @@ browser.webRequest.onBeforeRequest.addListener(
 
 // 2. Local AI bridge: Ollama refuses requests carrying a browser-extension Origin header (HTTP 403).
 // Remove Origin strictly for LibreDuck's own extension requests to 127.0.0.1:11434 / localhost:11434.
+// (A server of your own on port 11436, see sidebar.js, lets browser add-ons in by itself.)
 // Regular websites remain blocked by Ollama and LibreWolf's local-network controls.
 const OWN_HOST = new URL(browser.runtime.getURL("")).hostname;
 browser.declarativeNetRequest.updateSessionRules({
